@@ -634,6 +634,7 @@ function load(){
       if(!s.daftarTotals || typeof s.daftarTotals!=="object") s.daftarTotals = null;
       if(typeof s.daftarUnlocked!=="boolean") s.daftarUnlocked = false;
       if(!Array.isArray(s.daftarShop)) s.daftarShop = [];
+      if(!Array.isArray(s.invDeleted)) s.invDeleted = [];
       if(typeof s.accounts.capital!=="number") s.accounts.capital = 0;
       if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
       if(typeof s.accounts.myFawry!=="number") s.accounts.myFawry = 0;
@@ -1389,10 +1390,10 @@ $("invSaveBtn").addEventListener("click", function(){
   if(!(qty>=0)){ qty = 0; }
   if(editingItemId){
     var it = state.inventory.filter(function(i){return i.id===editingItemId;})[0];
-    if(it){ it.name=name; it.price=price; it.cost=cost; it.qty=qty; }
+    if(it){ it.name=name; it.price=price; it.cost=cost; it.qty=qty; it.localEdit=Date.now(); }
     toast("تم تعديل الصنف");
   } else {
-    state.inventory.push({ id:uid(), name:name, price:price, cost:cost, qty:qty });
+    state.inventory.push({ id:uid(), name:name, price:price, cost:cost, qty:qty, localEdit:Date.now() });
     toast("تمت إضافة الصنف للمخزن");
   }
   cancelEdit(); save(state); renderAll();
@@ -1409,6 +1410,9 @@ $("invDeleteBtn").addEventListener("click", function(){
   if(!editingItemId) return;
   var it = state.inventory.filter(function(i){return i.id===editingItemId;})[0]; if(!it) return;
   if(!confirm("متأكد إنك عاوز تحذف «" + it.name + "» من المخزن؟")) return;
+  if(!Array.isArray(state.invDeleted)) state.invDeleted = [];
+  var gk0 = String(it.name||"").trim().toLowerCase();
+  if(gk0 && state.invDeleted.indexOf(gk0) < 0) state.invDeleted.push(gk0);
   state.inventory = state.inventory.filter(function(i){ return i.id!==editingItemId; });
   cancelEdit(); save(state); renderAll();
   toast("تم حذف الصنف من المخزن");
@@ -2340,9 +2344,13 @@ function fbApplyItems(docs){
     if(!name) name = decodeURIComponent((d.name||"").split("/").pop()||"").trim();
     if(!name) return;
     var qty = Number(fbVal(f.quantity))||0, cost = Number(fbVal(f.itemCost))||0;
+    /* Items edited or deleted here (or in اليومية) win over the old app's copy:
+       localEdit marks a hand edit, invDeleted is a tombstone. */
+    var gk = name.trim().toLowerCase();
+    if(Array.isArray(state.invDeleted) && state.invDeleted.indexOf(gk) >= 0) return;
     var it = null;
     state.inventory.forEach(function(x){ if(x.name===name) it = x; });
-    if(it){ it.qty = qty; it.cost = cost; }
+    if(it){ if(it.localEdit) return; it.qty = qty; it.cost = cost; }
     else state.inventory.push({ id:uid(), name:name, price:0, cost:cost, qty:qty });
   });
 }
