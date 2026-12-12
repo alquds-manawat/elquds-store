@@ -2454,6 +2454,16 @@ wirePicker("insta");
 $("salesDate").value = todayKey();
 renderAll();
 syncFromOldApp(false);
+
+/* تاب تاني (اليومية) عدّل المخزن؟ نقرا الحالة الجديدة على طول،
+   عشان ما نحفظش فوق تعديله بنسخة قديمة في الذاكرة. */
+window.addEventListener("storage", function(e){
+  if(!e || e.key !== LS_KEY) return;
+  var s2 = load();
+  if(!s2 || !Array.isArray(s2.inventory)) return;
+  state = s2;
+  try{ renderAll(); }catch(_e){}
+});
 syncFromDaftar(false);
 })();
 </script>
