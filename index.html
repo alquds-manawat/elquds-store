@@ -2517,16 +2517,24 @@ function fbApplySales(balDocs, svcDocs){
 function syncFromOldApp(manual){
   if(fbBusy) return;
   fbBusy = true; fbFailed = false; renderFbLine();
-  var sinceD = new Date(Date.now() - FB_SALES_DAYS*86400000);
-  var since = todayKey(sinceD) + "T00:00:00";
+  /* قراءة خفيفة: التحديث التلقائي عند الفتح بيجيب العمليات الجديدة بس من
+     آخر مزامنة (مع هامش يوم عشان أي تسجيل متأخر)، بدل قراءة شهر كامل كل
+     مرة واستهلاك حد القراءة اليومي. زرار التحديث اليدوي بيعمل قراءة
+     كاملة 31 يوم للمطابقة. المخزن بيقرأ في اليدوي بس. */
+  var fullSince = Date.now() - FB_SALES_DAYS*86400000;
+  var sinceMs = fullSince;
+  if(!manual && state.fbLastSync){
+    sinceMs = Math.max(fullSince, Number(state.fbLastSync) - 86400000);
+  }
+  var since = todayKey(new Date(sinceMs)) + "T00:00:00";
   Promise.all([
     fbListAll("wallet"),
-    fbListAll("storeItems"),
+    manual ? fbListAll("storeItems") : Promise.resolve(null),
     fbQuerySince("balance", "dateOfSale", since),
     fbQuerySince("service", "serviceDate", since)
   ]).then(function(res){
     fbApplyWallets(res[0]);
-    fbApplyItems(res[1]);
+    if(res[1]) fbApplyItems(res[1]);
     fbApplySales(res[2], res[3]);
     applyImportedInsta();
     state.fbLastSync = Date.now();
