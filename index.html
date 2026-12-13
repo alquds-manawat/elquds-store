@@ -2248,7 +2248,7 @@ function renderAccounts(){
     accRow("مصاريف أخرى", Number(acc.expOther)||0, "expOther") +
     accRow("صافي الربح بعد المصاريف", profit - expensesBal, null) +
     accRow("نصيبك من المكسب (النص)", (profit - expensesBal) / 2, null) +
-    accRow("نصيب رأس المال من المكسب (النص)", (profit - expensesBal) / 2, null) +
+    accRow("النص التاني من المكسب", (profit - expensesBal) / 2, null) +
     '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + ماي فوري + أوباي + الأواجل + النقدية + البضاعة</div></div>' +
     accRow("المتوقع (رأس المال + الأرباح − المصاريف)", expected, null) +
     accRow("الموجود فعلاً", grandTotal, null) +
