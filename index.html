@@ -2192,8 +2192,12 @@ function renderAccounts(){
   // Profits count only from 1 December 2026 onward — the same start date as the
   // current fixed capital (519,457), matching the yawmia app. Profit from sales
   // imported from before that date is already inside the capital figure.
+  // الأرباح بتتوزع آخر الشهر وبترجع صفر أول الشهر اللي بعده:
+  // بنحسب ربح الشهر الحالي بس، من أول يوم فيه.
+  var _now = new Date();
+  var profitStart = _now.getFullYear() + "-" + String(_now.getMonth()+1).padStart(2,"0") + "-01";
   var profit = 0;
-  state.sales.forEach(function(s){ if(typeof s.date==="string" && s.date >= "2026-12-01") profit += Number(s.profit)||0; });
+  state.sales.forEach(function(s){ if(typeof s.date==="string" && s.date >= profitStart) profit += Number(s.profit)||0; });
   var defTot = deferredTotal();
   var cashBal = Number(acc.cash)||0;
   var myFawryBal = Number(acc.myFawry)||0;
@@ -2226,7 +2230,7 @@ function renderAccounts(){
   }
   $("accountsClose").innerHTML =
     accRow("رأس المال اللي شغال بيه", acc.capital, "capital") +
-    accRow("الأرباح (من 1 ديسمبر)", profit, null) +
+    accRow("الأرباح (من أول الشهر)", profit, null) +
     accRow("الفلوس اللي على المحافظ", wTot, null) +
     accRow("رصيد انستاباي", iTot, null) +
     accRow("الرصيد اللي على فوري", fwBal, null) +
