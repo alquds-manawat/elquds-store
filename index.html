@@ -2173,6 +2173,8 @@ function accountsState(){
   if(typeof state.accounts.capital!=="number") state.accounts.capital = 0;
   if(typeof state.accounts.cash!=="number") state.accounts.cash = 0;
   if(typeof state.accounts.myFawry!=="number") state.accounts.myFawry = 0;
+  // بضاعة اشتراها أحمد بـ6,625 (2026-12-13) — خانة قابلة للتعديل في تقفيل الحسابات
+  if(typeof state.accounts.merchandise!=="number") state.accounts.merchandise = 6625;
   return state.accounts;
 }
 function renderAccounts(){
@@ -2191,7 +2193,8 @@ function renderAccounts(){
   var defTot = deferredTotal();
   var cashBal = Number(acc.cash)||0;
   var myFawryBal = Number(acc.myFawry)||0;
-  var grandTotal = wTot + iTot + fwBal + myFawryBal + opBal + defTot + cashBal;
+  var merchBal = Number(acc.merchandise)||0;
+  var grandTotal = wTot + iTot + fwBal + myFawryBal + opBal + defTot + cashBal + merchBal;
   function accRow(label, val, editKey, detail){
     var h = '<div class="item-row"><div class="grow"><div class="name">'+label+'</div>' +
       (detail ? '<div class="meta">'+detail+'</div>' : '') + '</div>' +
@@ -2225,7 +2228,8 @@ function renderAccounts(){
     accRow("الرصيد اللي على أوباي", opBal, null) +
     accRow("الأواجل (الصافي)", defTot, null, fmt(owedToPeople()) + " ج.م على الناس − " + fmt(owedByShop()) + " ج.م عليه للناس") +
     accRow("النقدية (الفلوس اللي في الدرج)", cashBal, "cash") +
-    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + ماي فوري + أوباي + الأواجل + النقدية</div></div>' +
+    accRow("البضاعة", merchBal, "merchandise") +
+    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + ماي فوري + أوباي + الأواجل + النقدية + البضاعة</div></div>' +
     accRow("المتوقع (رأس المال + الأرباح)", expected, null) +
     accRow("الموجود فعلاً", grandTotal, null) +
     diffHtml;
@@ -2239,7 +2243,7 @@ $("accountsClose").addEventListener("click", function(e){
     var v = parseFloat($("accinput-"+key).value);
     if(isNaN(v) || v<0){ toast("دخّل مبلغ صح", true); return; }
     accountsState()[key] = v; save(state);
-    toast(key==="cash" ? "تم حفظ النقدية" : (key==="myFawry" ? "تم حفظ رصيد ماي فوري" : "تم حفظ رأس المال"));
+    toast(key==="cash" ? "تم حفظ النقدية" : (key==="myFawry" ? "تم حفظ رصيد ماي فوري" : (key==="merchandise" ? "تم حفظ قيمة البضاعة" : "تم حفظ رأس المال")));
     renderAll();
   }
 });
