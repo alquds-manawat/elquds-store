@@ -2209,6 +2209,7 @@ function accountsState(){
   // بضاعة اشتراها أحمد بـ6,625 (2026-12-13) — خانة قابلة للتعديل في تقفيل الحسابات
   if(typeof state.accounts.merchandise!=="number") state.accounts.merchandise = 6625;
   if(typeof state.accounts.expenses!=="number") state.accounts.expenses = 0;
+  if(typeof state.accounts.yawmiaProfit!=="number") state.accounts.yawmiaProfit = 15757;
   ["expRent","expWaste","expMisc","expNet","expElec","expOther"].forEach(function(k){
     if(typeof state.accounts[k]!=="number") state.accounts[k] = 0;
   });
@@ -2229,8 +2230,15 @@ function renderAccounts(){
   // بنحسب ربح الشهر الحالي بس، من أول يوم فيه.
   var _now = new Date();
   var profitStart = _now.getFullYear() + "-" + String(_now.getMonth()+1).padStart(2,"0") + "-01";
-  var profit = 0;
-  state.sales.forEach(function(s){ if(typeof s.date==="string" && s.date >= profitStart) profit += Number(s.profit)||0; });
+  var profit = 0, profitOld = 0, profitLocalSvc = 0, profitLocalOther = 0;
+  state.sales.forEach(function(s){
+    if(typeof s.date!=="string" || s.date < profitStart) return;
+    var pr = Number(s.profit)||0;
+    profit += pr;
+    if(s.fb || (typeof s.id==="string" && s.id.indexOf("fb:")===0)) profitOld += pr;
+    else if(s.type==="fawry" || s.type==="opay") profitLocalSvc += pr;
+    else profitLocalOther += pr;
+  });
   var defTot = deferredTotal();
   var cashBal = Number(acc.cash)||0;
   var myFawryBal = Number(acc.myFawry)||0;
@@ -2264,6 +2272,11 @@ function renderAccounts(){
   $("accountsClose").innerHTML =
     accRow("رأس المال اللي شغال بيه", acc.capital, "capital") +
     accRow("الأرباح (من أول الشهر)", profit, null) +
+    accRow("منها: مبيعات متزامنة من التطبيق القديم", profitOld, null) +
+    accRow("منها: فوري وأوباي (تسجيل محلي)", profitLocalSvc, null) +
+    accRow("منها: تسجيل محلي تاني", profitLocalOther, null) +
+    accRow("ربح الشهر في اليومية", Number(acc.yawmiaProfit)||0, "yawmiaProfit") +
+    accRow("الفرق بين اليومية وتطبيقنا (باقي غير مفسر)", (Number(acc.yawmiaProfit)||0) - profit, null) +
     accRow("الفلوس اللي على المحافظ", wTot, null) +
     accRow("رصيد انستاباي", iTot, null) +
     accRow("الرصيد اللي على فوري", fwBal, null) +
@@ -2296,7 +2309,7 @@ $("accountsClose").addEventListener("click", function(e){
     var v = parseFloat($("accinput-"+key).value);
     if(isNaN(v) || v<0){ toast("دخّل مبلغ صح", true); return; }
     accountsState()[key] = v; save(state);
-    toast(key==="cash" ? "تم حفظ النقدية" : (key==="myFawry" ? "تم حفظ رصيد ماي فوري" : (key==="merchandise" ? "تم حفظ قيمة البضاعة" : (key.indexOf("exp")===0 ? "تم حفظ المصاريف" : "تم حفظ رأس المال"))));
+    toast(key==="cash" ? "تم حفظ النقدية" : (key==="myFawry" ? "تم حفظ رصيد ماي فوري" : (key==="merchandise" ? "تم حفظ قيمة البضاعة" : (key.indexOf("exp")===0 ? "تم حفظ المصاريف" : (key==="yawmiaProfit" ? "تم حفظ ربح اليومية" : "تم حفظ رأس المال")))));
     renderAll();
   }
 });
