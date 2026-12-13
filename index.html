@@ -1794,12 +1794,21 @@ function deferredList(){
 }
 function deferredRemaining(c){ return Math.max(0, (Number(c.total)||0) - (Number(c.paid)||0)); }
 function isCreditor(c){ return !!(c && c.creditor); }
-/* What customers still owe the shop (اللي على الناس) */
+/* What customers still owe the shop (اللي على الناس).
+   After a دفتر sync, the دفتر totals are the source of truth — the same
+   figures the أواجل screen shows — so تقفيل الحسابات matches it exactly. */
 function owedToPeople(){
+  if(state.daftarTotals && typeof state.daftarTotals.remaining==="number") return state.daftarTotals.remaining;
   return deferredList().reduce(function(t,c){ return t + (isCreditor(c) ? 0 : deferredRemaining(c)); }, 0);
 }
-/* What the shop still owes people (اللي عليه للناس) */
+/* What the shop still owes people (اللي عليه للناس).
+   When the دفتر sends shopOwesCustomers, that list replaces the local
+   creditor list (same rule as the أواجل screen) — local creditors whose
+   names are in the دفتر list must not be counted twice. */
 function owedByShop(){
+  if(Array.isArray(state.daftarShop) && state.daftarShop.length){
+    return state.daftarShop.reduce(function(t,s){ return t + (Number(s.credit)||0); }, 0);
+  }
   return deferredList().reduce(function(t,c){ return t + (isCreditor(c) ? deferredRemaining(c) : 0); }, 0);
 }
 /* Net أواجل used in تقفيل الحسابات: اللي على الناس − اللي عليه للناس */
