@@ -634,7 +634,6 @@ function load(){
       if(!s.daftarTotals || typeof s.daftarTotals!=="object") s.daftarTotals = null;
       if(typeof s.daftarUnlocked!=="boolean") s.daftarUnlocked = false;
       if(!Array.isArray(s.daftarShop)) s.daftarShop = [];
-      if(!Array.isArray(s.invDeleted)) s.invDeleted = [];
       if(typeof s.accounts.capital!=="number") s.accounts.capital = 0;
       if(typeof s.accounts.cash!=="number") s.accounts.cash = 0;
       if(typeof s.accounts.myFawry!=="number") s.accounts.myFawry = 0;
@@ -1390,10 +1389,10 @@ $("invSaveBtn").addEventListener("click", function(){
   if(!(qty>=0)){ qty = 0; }
   if(editingItemId){
     var it = state.inventory.filter(function(i){return i.id===editingItemId;})[0];
-    if(it){ it.name=name; it.price=price; it.cost=cost; it.qty=qty; it.localEdit=Date.now(); }
+    if(it){ it.name=name; it.price=price; it.cost=cost; it.qty=qty; }
     toast("تم تعديل الصنف");
   } else {
-    state.inventory.push({ id:uid(), name:name, price:price, cost:cost, qty:qty, localEdit:Date.now() });
+    state.inventory.push({ id:uid(), name:name, price:price, cost:cost, qty:qty });
     toast("تمت إضافة الصنف للمخزن");
   }
   cancelEdit(); save(state); renderAll();
@@ -1410,9 +1409,6 @@ $("invDeleteBtn").addEventListener("click", function(){
   if(!editingItemId) return;
   var it = state.inventory.filter(function(i){return i.id===editingItemId;})[0]; if(!it) return;
   if(!confirm("متأكد إنك عاوز تحذف «" + it.name + "» من المخزن؟")) return;
-  if(!Array.isArray(state.invDeleted)) state.invDeleted = [];
-  var gk0 = String(it.name||"").trim().toLowerCase();
-  if(gk0 && state.invDeleted.indexOf(gk0) < 0) state.invDeleted.push(gk0);
   state.inventory = state.inventory.filter(function(i){ return i.id!==editingItemId; });
   cancelEdit(); save(state); renderAll();
   toast("تم حذف الصنف من المخزن");
@@ -1826,7 +1822,7 @@ function renderDeferred(){
     return;
   }
   if(scr) scr.classList.remove("locked");
-  if(lockCard) lockCard.style.display = "none";
+  if(lockCard) lockCard.style.display = daftarShowLock ? "block" : "none";
   var byRem = function(a,b){ return deferredRemaining(b) - deferredRemaining(a); };
   var allDebtors = deferredList().filter(function(c){ return !isCreditor(c); }).slice().sort(byRem);
   /* الأسماء اللي الدفتر بيقول إن المحل عليه — بنشيلها من قايمة التطبيق المحلية عشان ما تتكررش برقم قديم */
@@ -2006,7 +2002,7 @@ $("creditList").addEventListener("click", deferredClick);
 /* الملف المشفّر اللي صفحة الدفتر نفسها بتقراه — والفك بنفس كود الصفحة */
 var DAFTAR_ENC_URL = "https://alquds-manawat.github.io/quds-daftar-k7p2/daftar.json";
 var DAFTAR_PW_KEY = "quds_daftar_pw_v1";
-var daftarBusy = false, daftarFailed = false, daftarBadPass = false;
+var daftarBusy = false, daftarFailed = false, daftarBadPass = false, daftarShowLock = false;
 function daftarB64buf(str){
   var bin = atob(String(str||""));
   var u = new Uint8Array(bin.length);
@@ -2114,6 +2110,7 @@ function syncFromDaftar(manual, passOverride){
     .then(function(payload){
       if(!daftarApply(payload)) throw new Error("daftar invalid");
       state.daftarUnlocked = true;
+      daftarShowLock = false;
       daftarSetPass(pass);
       daftarBusy = false; daftarFailed = false; daftarBadPass = false;
       var err = $("daftarPwErr"); if(err) err.textContent = "";
@@ -2142,7 +2139,14 @@ function syncFromDaftar(manual, passOverride){
     });
 }
 $("daftarSyncBtn").addEventListener("click", function(){
-  if(!daftarStoredPass()){ renderDeferred(); return; }
+  if(!daftarStoredPass()){
+    daftarShowLock = true;
+    renderDeferred();
+    var lc = $("daftarLockCard");
+    if(lc) lc.scrollIntoView({behavior:"smooth", block:"start"});
+    toast("اكتب كلمة سر الدفتر مرة واحدة عشان التحديث يشتغل", true);
+    return;
+  }
   syncFromDaftar(true);
 });
 $("daftarPwBtn").addEventListener("click", function(){
@@ -2344,13 +2348,9 @@ function fbApplyItems(docs){
     if(!name) name = decodeURIComponent((d.name||"").split("/").pop()||"").trim();
     if(!name) return;
     var qty = Number(fbVal(f.quantity))||0, cost = Number(fbVal(f.itemCost))||0;
-    /* Items edited or deleted here (or in اليومية) win over the old app's copy:
-       localEdit marks a hand edit, invDeleted is a tombstone. */
-    var gk = name.trim().toLowerCase();
-    if(Array.isArray(state.invDeleted) && state.invDeleted.indexOf(gk) >= 0) return;
     var it = null;
     state.inventory.forEach(function(x){ if(x.name===name) it = x; });
-    if(it){ if(it.localEdit) return; it.qty = qty; it.cost = cost; }
+    if(it){ it.qty = qty; it.cost = cost; }
     else state.inventory.push({ id:uid(), name:name, price:0, cost:cost, qty:qty });
   });
 }
@@ -2454,16 +2454,6 @@ wirePicker("insta");
 $("salesDate").value = todayKey();
 renderAll();
 syncFromOldApp(false);
-
-/* تاب تاني (اليومية) عدّل المخزن؟ نقرا الحالة الجديدة على طول،
-   عشان ما نحفظش فوق تعديله بنسخة قديمة في الذاكرة. */
-window.addEventListener("storage", function(e){
-  if(!e || e.key !== LS_KEY) return;
-  var s2 = load();
-  if(!s2 || !Array.isArray(s2.inventory)) return;
-  state = s2;
-  try{ renderAll(); }catch(_e){}
-});
 syncFromDaftar(false);
 })();
 </script>
