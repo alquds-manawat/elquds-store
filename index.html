@@ -1649,8 +1649,21 @@ function saleRowHTML(s){
     head = esc(typeLabel(s));
     lines = 'السعر: <b>'+fmt(s.price)+' ج.م</b> • التكلفة: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
   }
+  var assignHtml = "";
+  try{
+    var desc2 = normDigits(s.desc||"");
+    var isInstaRow = s.type==="balance" && (desc2.indexOf("انستا")!==-1 || desc2.indexOf("اسنتا")!==-1 || desc2.indexOf("انسنا")!==-1);
+    if(isInstaRow && s.id && state.instaApplied && state.instaApplied[s.id] && typeof state.instaApplied[s.id]==="string"){
+      lines += '<br>الرقم: <b class="money">'+esc(state.instaApplied[s.id])+'</b>';
+    } else if(isInstaRow && s.id && !(state.instaApplied && state.instaApplied[s.id]) && (Number(s.ts)||0) > (Number(state.instaBaseTs)||0)){
+      var btns = state.wallets.filter(function(w){ return w && w.kind==="instapay"; }).map(function(w){
+        return '<button class="btn small" data-insta-assign="'+esc(s.id)+'|'+esc(w.number)+'" style="flex:1">'+esc(instaLabel(w))+'</button>';
+      }).join("");
+      assignHtml = '<div style="margin-top:8px"><div class="meta" style="margin-bottom:6px">العملية دي من غير رقم — حدد الرقم عشان الرصيد يوصل للانستا الصح:</div><div class="row">'+btns+'</div></div>';
+    }
+  }catch(e){}
   return '<div class="sale-row"><div class="top"><div style="font-weight:700">'+head+'</div>' +
-    '<button class="del" data-del="'+esc(s.id||"")+'">حذف</button></div><div class="amt">'+lines+'</div></div>';
+    '<button class="del" data-del="'+esc(s.id||"")+'">حذف</button></div><div class="amt">'+lines+'</div>'+assignHtml+'</div>';
 }
 function renderSales(){
   var d = $("salesDate").value || todayKey();
@@ -1691,6 +1704,26 @@ function renderSales(){
 $("salesDate").addEventListener("change", renderSales);
 $("salesSearch").addEventListener("input", renderSales);
 $("salesList").addEventListener("click", function(e){
+  var ab = e.target.closest("[data-insta-assign]");
+  if(ab){
+    var parts = ab.getAttribute("data-insta-assign").split("|");
+    var sid = parts[0], num = parts[1];
+    var sale = (Array.isArray(state.sales)?state.sales:[]).filter(function(x){return !!x && typeof x==="object" && x.id===sid;})[0];
+    var acct = state.wallets.filter(function(w){return w && w.kind==="instapay" && w.number===num;})[0];
+    if(!sale || !acct) return;
+    if(state.instaApplied && state.instaApplied[sid]){ toast("العملية دي اتحدد رقمها قبل كده", true); return; }
+    var desc3 = normDigits(sale.desc||"").replace(/\s+/g," ").trim();
+    var price3 = Number(sale.price)||0, cost3 = Number(sale.cost)||0, profit3 = Number(sale.profit)||0;
+    var bal3 = Number(acct.balance)||0;
+    if(desc3.indexOf("سحب")===0) acct.balance = Math.round((bal3 + price3)*100)/100;
+    else if(desc3.indexOf("ايداع")===0 || desc3.indexOf("إيداع")===0) acct.balance = Math.round((bal3 - cost3)*100)/100;
+    else if(profit3 < 0) acct.balance = Math.round((bal3 - cost3)*100)/100;
+    else acct.balance = Math.round((bal3 + price3)*100)/100;
+    if(!state.instaApplied || typeof state.instaApplied!=="object") state.instaApplied = {};
+    state.instaApplied[sid] = num;
+    save(state); toast("تم تحديد الرقم وتوصيل الرصيد لـ" + instaLabel(acct)); renderAll();
+    return;
+  }
   var b = e.target.closest("[data-del]"); if(!b) return;
   var id = b.getAttribute("data-del");
   var s = (Array.isArray(state.sales)?state.sales:[]).filter(function(x){return !!x && typeof x==="object" && x.id===id;})[0]; if(!s) return;
