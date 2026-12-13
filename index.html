@@ -2175,6 +2175,7 @@ function accountsState(){
   if(typeof state.accounts.myFawry!=="number") state.accounts.myFawry = 0;
   // بضاعة اشتراها أحمد بـ6,625 (2026-12-13) — خانة قابلة للتعديل في تقفيل الحسابات
   if(typeof state.accounts.merchandise!=="number") state.accounts.merchandise = 6625;
+  if(typeof state.accounts.expenses!=="number") state.accounts.expenses = 0;
   return state.accounts;
 }
 function renderAccounts(){
@@ -2208,7 +2209,8 @@ function renderAccounts(){
     }
     return h;
   }
-  var expected = acc.capital + profit;
+  var expensesBal = Number(acc.expenses)||0;
+  var expected = acc.capital + profit - expensesBal;
   var diff = Math.round((grandTotal - expected)*100)/100;
   var diffHtml;
   if(diff > 0){
@@ -2229,8 +2231,9 @@ function renderAccounts(){
     accRow("الأواجل (الصافي)", defTot, null, fmt(owedToPeople()) + " ج.م على الناس − " + fmt(owedByShop()) + " ج.م عليه للناس") +
     accRow("النقدية (الفلوس اللي في الدرج)", cashBal, "cash") +
     accRow("البضاعة", merchBal, "merchandise") +
+    accRow("مصاريف المحل", expensesBal, "expenses") +
     '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + ماي فوري + أوباي + الأواجل + النقدية + البضاعة</div></div>' +
-    accRow("المتوقع (رأس المال + الأرباح)", expected, null) +
+    accRow("المتوقع (رأس المال + الأرباح − المصاريف)", expected, null) +
     accRow("الموجود فعلاً", grandTotal, null) +
     diffHtml;
 }
@@ -2243,7 +2246,7 @@ $("accountsClose").addEventListener("click", function(e){
     var v = parseFloat($("accinput-"+key).value);
     if(isNaN(v) || v<0){ toast("دخّل مبلغ صح", true); return; }
     accountsState()[key] = v; save(state);
-    toast(key==="cash" ? "تم حفظ النقدية" : (key==="myFawry" ? "تم حفظ رصيد ماي فوري" : (key==="merchandise" ? "تم حفظ قيمة البضاعة" : "تم حفظ رأس المال")));
+    toast(key==="cash" ? "تم حفظ النقدية" : (key==="myFawry" ? "تم حفظ رصيد ماي فوري" : (key==="merchandise" ? "تم حفظ قيمة البضاعة" : (key==="expenses" ? "تم حفظ مصاريف المحل" : "تم حفظ رأس المال"))));
     renderAll();
   }
 });
