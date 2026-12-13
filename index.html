@@ -2455,7 +2455,7 @@ function fbApplyItems(docs){
     else state.inventory.push({ id:uid(), name:name, price:0, cost:cost, qty:qty });
   });
 }
-function fbApplySales(balDocs, svcDocs){
+function fbApplySales(balDocs, svcDocs, fullSinceDate){
   var have = {};
   state.sales.forEach(function(s){ if(s && typeof s==="object" && s.id) have[s.id] = 1; });
   // Fix the calendar date of every already-imported sale from its saved
@@ -2513,6 +2513,21 @@ function fbApplySales(balDocs, svcDocs){
       service: svc, amount: ocost, cost: fee, profit: fee });
     have[id] = 1;
   });
+  /* مطابقة كاملة في التحديث اليدوي: أي عملية مستوردة في فترة القراءة
+     ومش موجودة في التطبيق القديم دلوقتي (اتحذفت أو اتعدلت هناك) تتمسح
+     من عندنا، عشان ما تفضلش محسوبة في الربح. */
+  if(fullSinceDate){
+    var present = {};
+    balDocs.forEach(function(d){ var i = fbDocId(d, d.fields||{}); if(i) present["fb:b:"+i] = 1; });
+    svcDocs.forEach(function(d){ var i = fbDocId(d, d.fields||{}); if(i) present["fb:s:"+i] = 1; });
+    state.sales = state.sales.filter(function(s){
+      if(!s || typeof s!=="object") return true;
+      var imported = !!s.fb || (typeof s.id==="string" && s.id.indexOf("fb:")===0);
+      if(!imported) return true;
+      if(typeof s.date!=="string" || s.date < fullSinceDate) return true;
+      return !!present[s.id];
+    });
+  }
 }
 function syncFromOldApp(manual){
   if(fbBusy) return;
@@ -2535,7 +2550,7 @@ function syncFromOldApp(manual){
   ]).then(function(res){
     fbApplyWallets(res[0]);
     if(res[1]) fbApplyItems(res[1]);
-    fbApplySales(res[2], res[3]);
+    fbApplySales(res[2], res[3], manual ? todayKey(new Date(fullSince)) : null);
     applyImportedInsta();
     state.fbLastSync = Date.now();
     fbBusy = false; fbFailed = false;
