@@ -1046,6 +1046,28 @@ function applyTheme(t, saveIt){
 }
 
 var state = load();
+/* Remove exact duplicate imported rows (same timestamp, type, amounts and
+   number/description) — a re-import under a different id must never count
+   the same operation twice in the month profit. Local rows are untouched. */
+function dedupeImportedSales(){
+  try{
+    if(!state || !Array.isArray(state.sales)) return false;
+    var seen = {}, out = [], removed = 0;
+    state.sales.forEach(function(s){
+      if(!s || typeof s!=="object"){ out.push(s); return; }
+      var imported = !!s.fb || (typeof s.id==="string" && s.id.indexOf("fb:")===0);
+      if(!imported){ out.push(s); return; }
+      var key = [s.type||"", s.ts||"", s.date||"", s.number||"", s.desc||"",
+        s.amount==null?"":s.amount, s.price==null?"":s.price,
+        s.cost==null?"":s.cost, s.profit==null?"":s.profit, s.service||""].join("|");
+      if(seen[key]){ removed++; return; }
+      seen[key] = 1; out.push(s);
+    });
+    if(removed){ state.sales = out; return true; }
+  }catch(e){}
+  return false;
+}
+try{ if(dedupeImportedSales()) save(state); }catch(e){}
 /* Apply any imported InstaPay rows that arrived before this update (once each). */
 try{ if(applyImportedInsta()) save(state); }catch(e){}
 var editingItemId = null;
