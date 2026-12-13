@@ -2294,11 +2294,6 @@ function renderAccounts(){
   $("accountsClose").innerHTML =
     accRow("رأس المال اللي شغال بيه", acc.capital, "capital") +
     accRow("الأرباح (من أول الشهر)", profit, null) +
-    accRow("منها: مبيعات متزامنة من التطبيق القديم", profitOld, null) +
-    accRow("منها: فوري وأوباي (تسجيل محلي)", profitLocalSvc, null) +
-    accRow("منها: تسجيل محلي تاني", profitLocalOther, null) +
-    accRow("ربح الشهر في اليومية", Number(acc.yawmiaProfit)||0, "yawmiaProfit") +
-    accRow("الفرق بين اليومية وتطبيقنا (باقي غير مفسر)", (Number(acc.yawmiaProfit)||0) - profit, null) +
     accRow("الفلوس اللي على المحافظ", wTot, null) +
     accRow("رصيد انستاباي", iTot, null) +
     accRow("الرصيد اللي على فوري", fwBal, null) +
