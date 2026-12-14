@@ -38,6 +38,7 @@ button{width:100%;padding:14px;border:0;border-radius:12px;font-size:17px;font-w
 <div class="row"><label>رأس المال الأساسي</label><input id="capital" type="number" inputmode="decimal" step="any"></div>
 <div class="row"><label>أرباح الشهر لحد النهاردة</label><input id="profit" type="number" inputmode="decimal" step="any"></div>
 <div class="row"><label>مصاريف نثرية</label><input id="expenses" type="number" inputmode="decimal" step="any"></div>
+<div class="row"><label>مكسب اتوزع / هيتوزع للناس</label><input id="payout" type="number" inputmode="decimal" step="any"></div>
 </div>
 
 <div class="card">
@@ -72,7 +73,7 @@ button{width:100%;padding:14px;border:0;border-radius:12px;font-size:17px;font-w
 
 <script>
 var KEY='quds_hesab_v1', HKEY='quds_hesab_hist_v1';
-var fields=['capital','profit','expenses','cash','wallets','instapay','fawry','myfawry','opay','def'];
+var fields=['capital','profit','expenses','payout','cash','wallets','instapay','fawry','myfawry','opay','def'];
 var defaults={capital:511040.5};
 function $(id){return document.getElementById(id)}
 function val(id){var v=parseFloat($(id).value);return isNaN(v)?0:v}
@@ -80,7 +81,7 @@ function fmt(n){return n.toLocaleString('en-US',{maximumFractionDigits:2})+' ج.
 function calc(){
   var def=val('def');
   var grand=val('cash')+val('wallets')+val('instapay')+val('fawry')+val('myfawry')+val('opay')+def;
-  var exp=val('capital')+val('profit')-val('expenses');
+  var exp=val('capital')+val('profit')-val('expenses')-val('payout');
   var net=val('profit')-val('expenses');
   var diff=Math.round((grand-exp)*100)/100;
   $('rDef').textContent=fmt(def);
