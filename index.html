@@ -409,6 +409,8 @@
       <input id="salesDate" type="date">
       <label style="margin-top:10px">بحث برقم المحفظة</label>
       <input id="salesSearch" type="search" inputmode="numeric" autocomplete="off" placeholder="اكتب الرقم أو جزء منه…">
+      <label style="margin-top:10px">بحث بالمبلغ</label>
+      <input id="salesAmountSearch" type="number" inputmode="decimal" min="0" step="any" autocomplete="off" placeholder="اكتب المبلغ…">
     </div>
     <div class="totals" id="salesTotals"></div>
     <div class="card" id="salesList"></div>
@@ -1749,6 +1751,16 @@ function salesSearchSummaryHTML(rows, dayKey){
     '<div style="font-weight:800;line-height:2">حولت منه ' + when + ': <b>' + fmt(outSum) + ' ج.م</b> (' + outCount + ' عملية)<br>' +
     'سحبت عليه ' + when + ': <b>' + fmt(inSum) + ' ج.م</b> (' + inCount + ' عملية)</div></div>';
 }
+/* مبلغ العملية الرئيسي زي ما بيظهر في سطرها وبيتحسب في إجمالي
+   المبيعات: amount للكاش/انستاباي/فوري/أوباي/فواتير، total
+   للاكسسوار، price للباقي. مش الربح ولا الرسوم. */
+function saleMainAmount(s){
+  if(!s || typeof s!=="object") return NaN;
+  if(s.type==="accessory") return Number(s.total);
+  if(s.type==="balance") return Number(s.price);
+  if(s.amount!=null) return Number(s.amount);
+  return Number(s.price);
+}
 function renderSales(){
   var d = $("salesDate").value || todayKey();
   var allSales = Array.isArray(state.sales) ? state.sales : [];
@@ -1767,10 +1779,15 @@ function renderSales(){
     '<div class="stat"><div class="v">'+fmt(totProfit)+'</div><div class="k">ربح اليوم (ج.م)</div></div>';
   if(!day.length){ $("salesList").innerHTML = '<div class="empty">لا توجد مبيعات في اليوم ده</div>'; return; }
   var q = ($("salesSearch") && $("salesSearch").value || "").trim();
-  var shown = q ? day.filter(function(s){
-    return String(s.number||"").indexOf(q)>=0 || String(s.desc||"").indexOf(q)>=0 || String(s.itemName||"").indexOf(q)>=0;
-  }) : day;
-  if(!shown.length){ $("salesList").innerHTML = '<div class="empty">لا توجد عمليات للرقم ده في اليوم ده</div>'; return; }
+  var amtRaw = ($("salesAmountSearch") && $("salesAmountSearch").value || "").trim();
+  var amtQ = amtRaw==="" ? null : Number(normDigits(amtRaw).replace(/,/g,""));
+  if(amtQ!==null && !isFinite(amtQ)) amtQ = null;
+  var shown = day.filter(function(s){
+    if(q && !(String(s.number||"").indexOf(q)>=0 || String(s.desc||"").indexOf(q)>=0 || String(s.itemName||"").indexOf(q)>=0)) return false;
+    if(amtQ!==null && saleMainAmount(s)!==amtQ) return false;
+    return true;
+  });
+  if(!shown.length){ $("salesList").innerHTML = '<div class="empty">' + (amtQ!==null && !q ? 'لا توجد عمليات بالمبلغ ده في اليوم ده' : 'لا توجد عمليات للرقم ده في اليوم ده') + '</div>'; return; }
   var grouped = {};
   SALE_GROUPS.forEach(function(g){ grouped[g.key] = []; });
   shown.forEach(function(s){ grouped[saleGroupKey(s)].push(s); });
@@ -1788,6 +1805,7 @@ function renderSales(){
 }
 $("salesDate").addEventListener("change", renderSales);
 $("salesSearch").addEventListener("input", renderSales);
+$("salesAmountSearch").addEventListener("input", renderSales);
 $("salesList").addEventListener("click", function(e){
   var ab = e.target.closest("[data-insta-assign]");
   if(ab){
