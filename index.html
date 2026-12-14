@@ -253,6 +253,7 @@
       <button data-tab="cash">كاش</button>
       <button data-tab="fawry">فوري</button>
       <button data-tab="opay">أوباي</button>
+      <button data-tab="fawateer">فواتير</button>
       <button data-tab="instapay">انستاباي</button>
     </div>
 
@@ -345,6 +346,30 @@
       </div>
       <h2>ملخص اليوم — أوباي</h2>
       <div id="opayDaily"></div>
+    </div>
+
+    <!-- Fawateer -->
+    <div id="tab-fawateer" class="subscreen">
+      <div class="balance-banner" id="fawateerBanner"></div>
+      <div class="card hidden" id="fawateerBalBox">
+        <label>الرصيد الموجود فعليًا في فواتير (ج.م)</label>
+        <input id="fawateerBalInput" type="number" inputmode="decimal" step="any" placeholder="0">
+        <button class="btn" id="fawateerBalSave">حفظ الرصيد</button>
+      </div>
+      <div class="card">
+        <label>نوع الخدمة</label>
+        <div class="seg" id="fawateerService">
+          <button data-svc="withdraw" class="active">إضافة رصيد</button>
+          <button data-svc="deposit">شحن</button>
+        </div>
+        <div class="row">
+          <div><label>المبلغ (ج.م)</label><input id="fawateerAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+          <div><label>التكلفة / الرسوم (ج.م)</label><input id="fawateerCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+        </div>
+        <button class="btn" id="fawateerBtn">شحن / إضافة رصيد</button>
+      </div>
+      <h2>ملخص اليوم — فواتير</h2>
+      <div id="fawateerDaily"></div>
     </div>
 
     <!-- InstaPay -->
@@ -615,11 +640,11 @@ function seed(){
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
     /* النقدية 53790 = 30000 (yawmia closing) + 20000 from احمد ابو عيشه − 3040 paid to سهير
        + 8830 from أبو وعد − 2000 paid to محمود فاروق, all cash in the drawer (2026-12-11). */
-    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0, daftarLastSync:0, daftarDate:"", daftarTotals:null, daftarShop:[], daftarUnlocked:false,
+    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true}, fawateer:{balance:2003,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0, daftarLastSync:0, daftarDate:"", daftarTotals:null, daftarShop:[], daftarUnlocked:false,
     instaBaseTs: INSTA_BASE_TS, instaApplied: {},
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
       .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:c[2]||0, creditor:true }; })),
-    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true, settleAbuEishaV1:true, settleSoheirV1:true, settleCashDrawerV1:true, settleAbuWaadV1:true, settleAbuWaadCashDrawerV1:true, payMahmoudV1:true, payMahmoudCashDrawerV1:true } };
+    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true, settleAbuEishaV1:true, settleSoheirV1:true, settleCashDrawerV1:true, settleAbuWaadV1:true, settleAbuWaadCashDrawerV1:true, payMahmoudV1:true, payMahmoudCashDrawerV1:true, fawateerV1:true } };
 }
 function load(){
   try{
@@ -641,7 +666,7 @@ function load(){
       // Repair: local فوري/أوباي profit is amount - cost (was stored as cost,
       // so a 3,106 sale with 3,106 cost showed 3,106 profit instead of 0).
       try{ s.sales.forEach(function(x){
-        if(x && (x.type==="fawry" || x.type==="opay") && !(typeof x.id==="string" && x.id.indexOf("fb:")===0)){
+        if(x && (x.type==="fawry" || x.type==="opay" || x.type==="fawateer") && !(typeof x.id==="string" && x.id.indexOf("fb:")===0)){
           x.profit = Math.round(((Number(x.amount)||0) - (Number(x.cost)||0))*100)/100;
         }
       }); }catch(e){}
@@ -789,10 +814,20 @@ function load(){
         s.seeds.inventoryV1 = true;
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
-      ["fawry","opay"].forEach(function(k){
+      ["fawry","opay","fawateer"].forEach(function(k){
         if(!s.services[k] || typeof s.services[k].balance!=="number") s.services[k] = {balance:0, set:false};
         if(typeof s.services[k].set!=="boolean") s.services[k].set = false;
       });
+      // Migration (once, 2026-12-14): فواتير machine added like فوري/أوباي,
+      // starting balance 2,003 (Ahmed). Only where unset — a balance Ahmed
+      // or his partner sets himself is never overwritten.
+      try{
+        if(!s.seeds.fawateerV1){
+          if(!s.services.fawateer.set){ s.services.fawateer.balance = 2003; s.services.fawateer.set = true; }
+          s.seeds.fawateerV1 = true;
+          try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+        }
+      }catch(e){}
       // Migration (once): seed the accounts-closing figures from the latest
       // yawmia day closing, only where the user has not set a value himself yet.
       // Capital 519457, cash in drawer 30000, Fawry 2395, OPay 644.
@@ -1071,7 +1106,7 @@ try{ if(dedupeImportedSales()) save(state); }catch(e){}
 /* Apply any imported InstaPay rows that arrived before this update (once each). */
 try{ if(applyImportedInsta()) save(state); }catch(e){}
 var editingItemId = null;
-var cashSvc = "withdraw", instaSvc = "withdraw", fawrySvc = "withdraw", opaySvc = "withdraw", newKindVal = "wallet";
+var cashSvc = "withdraw", instaSvc = "withdraw", fawrySvc = "withdraw", opaySvc = "withdraw", fawateerSvc = "withdraw", newKindVal = "wallet";
 var walletSort = "desc";
 var walletQuery = "";
 var deferredQuery = "";
@@ -1130,7 +1165,7 @@ $("sellTabs").addEventListener("click", function(e){
   var tab = b.getAttribute("data-tab");
   var btns = $("sellTabs").querySelectorAll("button");
   for(var i=0;i<btns.length;i++) btns[i].classList.toggle("active", btns[i]===b);
-  ["acc","cash","fawry","opay","instapay"].forEach(function(t){ $("tab-"+t).classList.toggle("active", t===tab); });
+  ["acc","cash","fawry","opay","fawateer","instapay"].forEach(function(t){ $("tab-"+t).classList.toggle("active", t===tab); });
   renderAll();
 });
 function segWire(id, cb){
@@ -1145,6 +1180,7 @@ segWire("cashService", function(b){ cashSvc = b.getAttribute("data-svc"); });
 segWire("instaService", function(b){ instaSvc = b.getAttribute("data-svc"); });
 segWire("fawryService", function(b){ fawrySvc = b.getAttribute("data-svc"); });
 segWire("opayService", function(b){ opaySvc = b.getAttribute("data-svc"); });
+segWire("fawateerService", function(b){ fawateerSvc = b.getAttribute("data-svc"); });
 segWire("newKind", function(b){ newKindVal = b.getAttribute("data-kind"); if(newKindVal==="instapay") $("newProvider").value = "InstaPay"; });
 segWire("walletSort", function(b){ walletSort = b.getAttribute("data-sort"); renderWallets(); });
 
@@ -1342,7 +1378,7 @@ function svcState(kind){
   if(!state.services[kind]) state.services[kind] = {balance:0, set:false};
   return state.services[kind];
 }
-function svcLabel(kind){ return kind==="fawry" ? "فوري" : "أوباي"; }
+function svcLabel(kind){ return kind==="fawry" ? "فوري" : (kind==="fawateer" ? "فواتير" : "أوباي"); }
 function renderSvcBanner(kind){
   var sv = svcState(kind);
   $(kind+"Banner").innerHTML = '<div class="lbl">الرصيد الحالي — '+svcLabel(kind)+'</div>' +
@@ -1368,8 +1404,10 @@ function saveSvcBal(kind){
 }
 $("tab-fawry").addEventListener("click", svcBalClick);
 $("tab-opay").addEventListener("click", svcBalClick);
+$("tab-fawateer").addEventListener("click", svcBalClick);
 $("fawryBalSave").addEventListener("click", function(){ saveSvcBal("fawry"); });
 $("opayBalSave").addEventListener("click", function(){ saveSvcBal("opay"); });
+$("fawateerBalSave").addEventListener("click", function(){ saveSvcBal("fawateer"); });
 function doService(kind, svc){
   var label = svcLabel(kind);
   var amount = parseFloat($(kind+"Amount").value), cost = parseFloat($(kind+"Cost").value) || 0;
@@ -1386,6 +1424,7 @@ function doService(kind, svc){
 }
 $("fawryBtn").addEventListener("click", function(){ doService("fawry", fawrySvc); });
 $("opayBtn").addEventListener("click", function(){ doService("opay", opaySvc); });
+$("fawateerBtn").addEventListener("click", function(){ doService("fawateer", fawateerSvc); });
 function renderServiceDaily(containerId, type, label){
   var t = todayKey();
   var inn=0, out=0, cnt=0, prof=0;
@@ -1401,6 +1440,7 @@ function renderServiceDaily(containerId, type, label){
 }
 function renderFawry(){ renderSvcBanner("fawry"); renderServiceDaily("fawryDaily", "fawry", "فوري"); }
 function renderOpay(){ renderSvcBanner("opay"); renderServiceDaily("opayDaily", "opay", "أوباي"); }
+function renderFawateer(){ renderSvcBanner("fawateer"); renderServiceDaily("fawateerDaily", "fawateer", "فواتير"); }
 
 /* ---------- Inventory ---------- */
 $("invSaveBtn").addEventListener("click", function(){
@@ -1613,6 +1653,7 @@ function typeLabel(s){
   if(s.type==="cash") return "كاش";
   if(s.type==="fawry") return "فوري";
   if(s.type==="opay") return "أوباي";
+  if(s.type==="fawateer") return "فواتير";
   if(s.type==="instapay") return "انستاباي";
   return s.type || "عملية";
 }
@@ -1629,6 +1670,7 @@ var SALE_GROUPS = [
   { key:"acc", label:"اكسسوار" },
   { key:"fawry", label:"فوري" },
   { key:"opay", label:"أوباي" },
+  { key:"fawateer", label:"فواتير" },
   { key:"other", label:"أخرى" }
 ];
 function saleGroupKey(s){
@@ -1639,6 +1681,7 @@ function saleGroupKey(s){
     if(s.type==="accessory") return "acc";
     if(s.type==="fawry") return "fawry";
     if(s.type==="opay") return "opay";
+    if(s.type==="fawateer") return "fawateer";
     var imported = !!s.fb || (typeof s.id==="string" && s.id.indexOf("fb:")===0);
     if(s.type==="balance" && imported){
       var desc = normDigits(s.desc||"");
@@ -1661,7 +1704,7 @@ function saleRowHTML(s){
     head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(sLabel);
     lines = 'رقم المحفظة: <b class="money">'+esc(s.number||"")+'</b> ('+esc(sw ? instaLabel(sw) : providerName(s.provider))+')<br>' +
       'المبلغ المحوّل: <b>'+fmt(s.amount)+' ج.م</b> • المدفوع / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
-  } else if(s.type==="fawry" || s.type==="opay"){
+  } else if(s.type==="fawry" || s.type==="opay" || s.type==="fawateer"){
     head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"إضافة رصيد":"شحن")+'</span> ' + esc(typeLabel(s));
     lines = 'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • التكلفة / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
   } else if(s.type==="accessory"){
@@ -1757,7 +1800,7 @@ $("salesList").addEventListener("click", function(e){
     var w = findWallet(s.walletId);
     if(w){ if(s.service==="deposit") w.balance += Number(s.amount)||0; else w.balance -= Number(s.amount)||0; }
   }
-  if(s.type==="fawry" || s.type==="opay"){
+  if(s.type==="fawry" || s.type==="opay" || s.type==="fawateer"){
     var sv = svcState(s.type);
     if(s.service==="deposit") sv.balance += Number(s.amount)||0; else sv.balance -= Number(s.amount)||0;
   }
@@ -2244,7 +2287,7 @@ function renderAccounts(){
     if(w.kind==="wallet") wTot += Number(w.balance)||0;
     else if(w.kind==="instapay") iTot += Number(w.balance)||0;
   });
-  var fwBal = svcState("fawry").balance, opBal = svcState("opay").balance;
+  var fwBal = svcState("fawry").balance, opBal = svcState("opay").balance, ftBal = svcState("fawateer").balance;
   // Profits count only from 1 December 2026 onward — the same start date as the
   // current fixed capital (519,457), matching the yawmia app. Profit from sales
   // imported from before that date is already inside the capital figure.
@@ -2258,14 +2301,14 @@ function renderAccounts(){
     var pr = Number(s.profit)||0;
     profit += pr;
     if(s.fb || (typeof s.id==="string" && s.id.indexOf("fb:")===0)) profitOld += pr;
-    else if(s.type==="fawry" || s.type==="opay") profitLocalSvc += pr;
+    else if(s.type==="fawry" || s.type==="opay" || s.type==="fawateer") profitLocalSvc += pr;
     else profitLocalOther += pr;
   });
   var defTot = deferredTotal();
   var cashBal = Number(acc.cash)||0;
   var myFawryBal = Number(acc.myFawry)||0;
   var merchBal = Number(acc.merchandise)||0;
-  var grandTotal = wTot + iTot + fwBal + myFawryBal + opBal + defTot + cashBal + merchBal;
+  var grandTotal = wTot + iTot + fwBal + myFawryBal + opBal + ftBal + defTot + cashBal + merchBal;
   function accRow(label, val, editKey, detail){
     var h = '<div class="item-row"><div class="grow"><div class="name">'+label+'</div>' +
       (detail ? '<div class="meta">'+detail+'</div>' : '') + '</div>' +
@@ -2299,6 +2342,7 @@ function renderAccounts(){
     accRow("الرصيد اللي على فوري", fwBal, null) +
     accRow("ماي فوري", myFawryBal, "myFawry") +
     accRow("الرصيد اللي على أوباي", opBal, null) +
+    accRow("الرصيد اللي على فواتير", ftBal, null) +
     accRow("الأواجل (الصافي)", defTot, null, fmt(owedToPeople()) + " ج.م على الناس − " + fmt(owedByShop()) + " ج.م عليه للناس") +
     accRow("النقدية (الفلوس اللي في الدرج)", cashBal, "cash") +
     accRow("البضاعة", merchBal, "merchandise") +
@@ -2312,7 +2356,7 @@ function renderAccounts(){
     accRow("صافي الربح بعد المصاريف", profit - expensesBal, null) +
     accRow("نصيبك من المكسب (النص)", (profit - expensesBal) / 2, null) +
     accRow("النص التاني من المكسب", (profit - expensesBal) / 2, null) +
-    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + ماي فوري + أوباي + الأواجل + النقدية + البضاعة</div></div>' +
+    '<div class="stat" style="margin-top:10px"><div class="v">'+fmt(grandTotal)+' ج.م</div><div class="k">إجمالي الفلوس الموجودة — محافظ + انستاباي + فوري + ماي فوري + أوباي + فواتير + الأواجل + النقدية + البضاعة</div></div>' +
     accRow("المتوقع (رأس المال + الأرباح − المصاريف)", expected, null) +
     accRow("الموجود فعلاً", grandTotal, null) +
     diffHtml;
@@ -2561,7 +2605,7 @@ function syncFromOldApp(manual){
 $("fbSyncBtn").addEventListener("click", function(){ syncFromOldApp(true); });
 
 /* ---------- Render all ---------- */
-function renderAll(){ renderAcc(); renderCash(); renderFawry(); renderOpay(); renderInsta(); renderInventory(); renderWallets(); renderSales(); renderClosing(); renderAccounts(); renderDeferred(); renderFbLine(); renderDaftarLine(); }
+function renderAll(){ renderAcc(); renderCash(); renderFawry(); renderOpay(); renderFawateer(); renderInsta(); renderInventory(); renderWallets(); renderSales(); renderClosing(); renderAccounts(); renderDeferred(); renderFbLine(); renderDaftarLine(); }
 
 $("themeSeg").addEventListener("click", function(e){
   var b = e.target.closest("button"); if(!b) return;
