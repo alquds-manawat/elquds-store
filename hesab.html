@@ -122,7 +122,7 @@ $('saveBtn').addEventListener('click',function(){
 });
 $('copyBtn').addEventListener('click',function(){
   var r=calc();
-  var t='تقفيل محل القدس\nالنقدية: '+fmt(val('cash'))+'\nالمحافظ: '+fmt(val('wallets'))+'\nانستاباي: '+fmt(val('instapay'))+'\nفوري: '+fmt(val('fawry'))+'\nماي فوري: '+fmt(val('myfawry'))+'\nأوباي: '+fmt(val('opay'))+'\nصافي الأواجل: '+fmt(r.def)+''\nالموجود فعلاً: '+fmt(r.grand)+'\nالمتوقع: '+fmt(r.exp)+'\n'+(r.diff>0?'زيادة '+fmt(r.diff):r.diff<0?'عجز '+fmt(-r.diff):'الحساب مظبوط ✅');
+  var t='تقفيل محل القدس\nالنقدية: '+fmt(val('cash'))+'\nالمحافظ: '+fmt(val('wallets'))+'\nانستاباي: '+fmt(val('instapay'))+'\nفوري: '+fmt(val('fawry'))+'\nماي فوري: '+fmt(val('myfawry'))+'\nأوباي: '+fmt(val('opay'))+'\nصافي الأواجل: '+fmt(r.def)+'\nالموجود فعلاً: '+fmt(r.grand)+'\nالمتوقع: '+fmt(r.exp)+'\n'+(r.diff>0?'زيادة '+fmt(r.diff):r.diff<0?'عجز '+fmt(-r.diff):'الحساب مظبوط ✅');
   if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){alert('اتنسخ الملخص ✅')})}
   else{prompt('انسخ الملخص:',t)}
 });
