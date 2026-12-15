@@ -2397,10 +2397,9 @@ function renderAccounts(){
   state.sales.forEach(function(s){
     if(typeof s.date!=="string" || s.date < profitStart) return;
     var pr = Number(s.profit)||0;
-    profit += pr;
-    if(s.fb || (typeof s.id==="string" && s.id.indexOf("fb:")===0)) profitOld += pr;
+    if(s.fb || (typeof s.id==="string" && s.id.indexOf("fb:")===0)){ profit += pr; profitOld += pr; }
     else if(s.type==="fawry" || s.type==="opay" || s.type==="fawateer") profitLocalSvc += pr;
-    else profitLocalOther += pr;
+    else { profit += pr; profitLocalOther += pr; }
   });
   var defTot = deferredTotal();
   var cashBal = Number(acc.cash)||0;
@@ -2435,6 +2434,7 @@ function renderAccounts(){
   $("accountsClose").innerHTML =
     accRow("رأس المال اللي شغال بيه", acc.capital, "capital") +
     accRow("الأرباح (من أول الشهر)", profit, null) +
+    accRow("مكسب الرصيد (منفصل — مش محسوب في الأرباح)", profitLocalSvc, null) +
     accRow("الفلوس اللي على المحافظ", wTot, null) +
     accRow("رصيد انستاباي", iTot, null) +
     accRow("الرصيد اللي على فوري", fwBal, null) +
