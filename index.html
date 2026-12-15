@@ -2454,13 +2454,41 @@ function fbListAll(coll){
   return page(null);
 }
 function fbQuerySince(coll, field, sinceStr){
-  var q = { structuredQuery: { from: [{collectionId: coll}],
-    where: { fieldFilter: { field: {fieldPath: field}, op: "GREATER_THAN_OR_EQUAL", value: {stringValue: sinceStr} } },
-    orderBy: [{ field: {fieldPath: field}, direction: "ASCENDING" }], limit: 1000 } };
-  return fbFetch(FB_BASE + ":runQuery?key=" + FB_KEY, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(q), cache:"no-store" })
-    .then(function(arr){
-      return (arr||[]).filter(function(x){ return x.document; }).map(function(x){ return x.document; });
-    });
+  /* ترقيم بالكورسر: القراءة بترجع كل العمليات من التاريخ ده لحد ما تخلص،
+     مش أول 1000 بس. قبل كده الحد الثابت كان بيقطع أحدث العمليات لما
+     العدد يعدي 1000، والمطابقة في التحديث اليدوي كانت بتمسحها من عندنا
+     على إنها اتحذفت من التطبيق القديم. */
+  var PAGE = 500, MAX_PAGES = 40;
+  var docs = [], seen = {};
+  function page(cursor, pageNo){
+    var sq = { from: [{collectionId: coll}],
+      where: { fieldFilter: { field: {fieldPath: field}, op: "GREATER_THAN_OR_EQUAL", value: {stringValue: sinceStr} } },
+      orderBy: [{ field: {fieldPath: field}, direction: "ASCENDING" },
+                { field: {fieldPath: "__name__"}, direction: "ASCENDING" }],
+      limit: PAGE };
+    if(cursor) sq.startAt = cursor;
+    var q = { structuredQuery: sq };
+    return fbFetch(FB_BASE + ":runQuery?key=" + FB_KEY, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(q), cache:"no-store" })
+      .then(function(arr){
+        var got = (arr||[]).filter(function(x){ return x.document; }).map(function(x){ return x.document; });
+        var fresh = 0;
+        got.forEach(function(d){
+          var key = d.name || JSON.stringify(d.fields||{});
+          if(!seen[key]){ seen[key] = 1; docs.push(d); fresh++; }
+        });
+        if(got.length < PAGE) return docs; /* خلصت القراءة كلها */
+        var last = got[got.length-1];
+        var lastVal = fbVal((last.fields||{})[field]);
+        if(pageNo >= MAX_PAGES || !last.name || lastVal==null || fresh===0){
+          /* وصلنا للحد ومش متأكدين إن مفيش عمليات بعد كده: نعلّم القراءة
+             إنها ممكن تكون مقطوعة عشان المطابقة ما تمسحش حاجة. */
+          docs.truncated = true;
+          return docs;
+        }
+        return page({ values: [{stringValue: String(lastVal)}, {referenceValue: last.name}], before: true }, pageNo+1);
+      });
+  }
+  return page(null, 1);
 }
 function fbProviderForNumber(n){
   return {"010":"Vodafone","011":"Etisalat","012":"Orange","015":"WE"}[String(n).slice(0,3)] || "Vodafone";
@@ -2552,8 +2580,14 @@ function fbApplySales(balDocs, svcDocs, fullSinceDate){
     var date = fbDate(at);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     if(have[id]){
-      // Already imported: keep its calendar date correct.
-      state.sales.forEach(function(x){ if(x && typeof x==="object" && x.id===id) x.date = date; });
+      // Already imported: refresh date and money fields, so an operation
+      // corrected in the old app stops counting with its old profit.
+      state.sales.forEach(function(x){ if(x && typeof x==="object" && x.id===id){
+        x.date = date; x.ts = Date.parse(at)||x.ts;
+        x.price = Number(fbVal(f.price))||0;
+        x.cost = Number(fbVal(f.cost))||0;
+        x.profit = Number(fbVal(f.profit))||0;
+      } });
       return;
     }
     state.sales.push({ id:id, fb:true, date:date, ts: Date.parse(at)||Date.now(), type:"balance",
@@ -2574,9 +2608,12 @@ function fbApplySales(balDocs, svcDocs, fullSinceDate){
     // The transferred amount is f.cost (المبلغ المحوّل); f.money is what the
     // customer paid (المدفوع). Profit / fees stay money − cost.
     if(have[id]){
-      // Already imported by an older build: correct its amount and its
-      // calendar date in place.
-      state.sales.forEach(function(x){ if(x && typeof x==="object" && x.id===id){ x.amount = ocost; x.date = date; } });
+      // Already imported: correct amount, profit and calendar date in place,
+      // so an operation corrected in the old app counts with its new profit.
+      state.sales.forEach(function(x){ if(x && typeof x==="object" && x.id===id){
+        x.amount = ocost; x.cost = fee; x.profit = fee; x.date = date;
+        x.ts = Date.parse(at)||x.ts;
+      } });
       return;
     }
     var st = String(fbVal(f.serviceType)||"");
@@ -2593,7 +2630,9 @@ function fbApplySales(balDocs, svcDocs, fullSinceDate){
   /* مطابقة كاملة في التحديث اليدوي: أي عملية مستوردة في فترة القراءة
      ومش موجودة في التطبيق القديم دلوقتي (اتحذفت أو اتعدلت هناك) تتمسح
      من عندنا، عشان ما تفضلش محسوبة في الربح. */
-  if(fullSinceDate){
+  /* لو أي قراءة وصلت للحد وممكن تكون مقطوعة، ما نمسحش حاجة: العملية
+     اللي مش ظاهرة ممكن تكون موجودة بس ما وصلتش في القراءة. */
+  if(fullSinceDate && !balDocs.truncated && !svcDocs.truncated){
     var present = {};
     balDocs.forEach(function(d){ var i = fbDocId(d, d.fields||{}); if(i) present["fb:b:"+i] = 1; });
     svcDocs.forEach(function(d){ var i = fbDocId(d, d.fields||{}); if(i) present["fb:s:"+i] = 1; });
