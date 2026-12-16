@@ -321,8 +321,9 @@
       <div class="card">
         <label>نوع الخدمة</label>
         <div class="seg" id="fawryService">
-          <button data-svc="withdraw" class="active">إضافة رصيد</button>
-          <button data-svc="deposit">شحن</button>
+          <button data-svc="visa" class="active">سحب فيزا</button>
+          <button data-svc="withdraw" class="hidden">إضافة رصيد</button>
+          <button data-svc="deposit" class="hidden">شحن</button>
         </div>
         <label>الحساب</label>
         <div class="seg" id="fawryAccount">
@@ -334,7 +335,7 @@
           <div><label>المبلغ (ج.م)</label><input id="fawryAmount" type="text" inputmode="decimal" placeholder="0"></div>
           <div><label>التكلفة / الرسوم (ج.م)</label><input id="fawryCost" type="text" inputmode="decimal" placeholder="0"></div>
         </div>
-        <button class="btn" id="fawryBtn">شحن / إضافة رصيد</button>
+        <button class="btn" id="fawryBtn">سحب فيزا</button>
       </div>
       <div class="card">
         <label>تحويل بين حسابات فوري</label>
@@ -1234,7 +1235,7 @@ try{ if(dedupeImportedSales()) save(state); }catch(e){}
 /* Apply any imported InstaPay rows that arrived before this update (once each). */
 try{ if(applyImportedInsta()) save(state); }catch(e){}
 var editingItemId = null;
-var cashSvc = "withdraw", instaSvc = "withdraw", fawrySvc = "withdraw", opaySvc = "withdraw", fawateerSvc = "withdraw", newKindVal = "wallet";
+var cashSvc = "withdraw", instaSvc = "withdraw", fawrySvc = "visa", opaySvc = "withdraw", fawateerSvc = "withdraw", newKindVal = "wallet";
 /* فوري account chooser: إضافة رصيد defaults to كاش أوت (visa money lands
    there), شحن defaults to الحساب الرئيسي; a manual pick is respected when
    the service switches, until the operation is recorded. */
@@ -1315,14 +1316,30 @@ function setSegActive(id, attr, val){
   var btns = $(id).querySelectorAll("button");
   for(var i=0;i<btns.length;i++) btns[i].classList.toggle("active", btns[i].getAttribute(attr)===val);
 }
+/* كاش أوت: الخدمة الوحيدة «سحب فيزا» (بتتضاف على رصيد كاش أوت بالمبلغ).
+   الرئيسي / كاش إن: شحن / إضافة رصيد زي ما هما. */
+function syncFawryServiceUI(){
+  var cashOut = (fawryAcct==="cashOut");
+  if(cashOut) fawrySvc = "visa";
+  else if(fawrySvc==="visa") fawrySvc = "withdraw";
+  var btns = $("fawryService").querySelectorAll("button");
+  for(var i=0;i<btns.length;i++){
+    var svc = btns[i].getAttribute("data-svc");
+    btns[i].classList.toggle("hidden", cashOut ? svc!=="visa" : svc==="visa");
+    btns[i].classList.toggle("active", svc===fawrySvc);
+  }
+  $("fawryBtn").textContent = cashOut ? "سحب فيزا" : "شحن / إضافة رصيد";
+}
 segWire("fawryService", function(b){
   fawrySvc = b.getAttribute("data-svc");
   if(!fawryAcctManual){
     fawryAcct = (fawrySvc==="deposit") ? "main" : "cashOut";
     setSegActive("fawryAccount", "data-acct", fawryAcct);
   }
+  syncFawryServiceUI();
 });
-segWire("fawryAccount", function(b){ fawryAcct = b.getAttribute("data-acct"); fawryAcctManual = true; });
+segWire("fawryAccount", function(b){ fawryAcct = b.getAttribute("data-acct"); fawryAcctManual = true; syncFawryServiceUI(); });
+syncFawryServiceUI();
 segWire("fawryFrom", function(b){ fawryFrom = b.getAttribute("data-acct"); });
 segWire("fawryTo", function(b){ fawryTo = b.getAttribute("data-acct"); });
 segWire("opayService", function(b){ opaySvc = b.getAttribute("data-svc"); });
@@ -1598,6 +1615,9 @@ function doService(kind, svc){
   var sv = svcState(kind);
   if(kind==="fawry"){
     var acct = isFawryAcct(fawryAcct) ? fawryAcct : ((svc==="deposit") ? "main" : "cashOut");
+    if(acct==="cashOut") svc = "visa";
+    if(svc==="visa") acct = "cashOut";
+    var isVisa = (svc==="visa");
     var a = ensureFawryAccounts(sv);
     var fawryDelta = (svc==="deposit") ? -((cost>0) ? cost : amount) : amount;
     if(svc==="deposit" && -fawryDelta > a[acct] + 0.001){
@@ -1607,11 +1627,11 @@ function doService(kind, svc){
     a[acct] = r2(a[acct] + fawryDelta);
     ensureFawryAccounts(sv); sv.set = true;
     state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:kind,
-      service:svc, amount:amount, cost:cost, profit:Math.round((amount-cost)*100)/100, fawryAccount:acct, balanceDelta:fawryDelta });
+      service:isVisa ? "withdraw" : svc, visa:isVisa, amount:amount, cost:cost, profit:Math.round((amount-cost)*100)/100, fawryAccount:acct, balanceDelta:fawryDelta });
     save(state);
     $(kind+"Amount").value = ""; $(kind+"Cost").value = "";
     fawryAcctManual = false;
-    toast("تم تسجيل " + (svc==="deposit" ? "شحن " : "إضافة رصيد ") + label + " (" + fawryAcctLabel(acct) + ") — " +
+    toast("تم تسجيل " + (isVisa ? "سحب فيزا " : (svc==="deposit" ? "شحن " : "إضافة رصيد ")) + label + " (" + fawryAcctLabel(acct) + ") — " +
       fmt(amount) + " ج.م — رصيد الحساب: " + fmt(a[acct]) + " ج.م — إجمالي فوري: " + fmt(fawryTotal()) + " ج.م");
     renderAll();
     return;
@@ -1673,7 +1693,7 @@ function renderServiceDaily(containerId, type, label){
     }
   });
   $(containerId).innerHTML = '<div class="card"><div class="item-row"><div class="grow"><div class="name">'+label+'</div>' +
-    '<div class="meta">إضافة رصيد النهاردة: '+fmt(inn)+' ج.م • شحن النهاردة: '+fmt(out)+' ج.م' +
+    '<div class="meta">' + (type==="fawry" ? "سحب فيزا / إضافة رصيد النهاردة: " : "إضافة رصيد النهاردة: ") + fmt(inn) +' ج.م • شحن النهاردة: '+fmt(out)+' ج.م' +
     (trf ? ' • تحويلات النهاردة: '+fmt(trf)+' ج.م' : '') + ' • عمليات النهاردة: '+cnt+'</div></div>' +
     '<div style="text-align:left"><div class="meta">ربح اليوم</div><div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(prof)+' ج.م</div></div></div></div>';
 }
@@ -1948,7 +1968,7 @@ function saleRowHTML(s){
     lines = 'من <b>'+esc(fawryAcctLabel(s.fawryFrom))+'</b> إلى <b>'+esc(fawryAcctLabel(s.fawryTo))+'</b><br>' +
       'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • من غير ربح';
   } else if(s.type==="fawry" || s.type==="opay" || s.type==="fawateer"){
-    head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"إضافة رصيد":"شحن")+'</span> ' + esc(typeLabel(s));
+    head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.visa?"سحب فيزا":(s.service==="withdraw"?"إضافة رصيد":"شحن"))+'</span> ' + esc(typeLabel(s));
     lines = 'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • التكلفة / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>' +
       (s.type==="fawry" ? '<br>الحساب: <b>'+esc(fawryAcctLabel(isFawryAcct(s.fawryAccount) ? s.fawryAccount : "main"))+'</b>' : '');
   } else if(s.type==="accessory"){
