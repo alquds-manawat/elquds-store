@@ -114,6 +114,9 @@
   .balance-banner .lbl{color:var(--banner-label);font-size:13px}
   .balance-banner .num{font-size:30px;font-weight:800;color:var(--gold-text);direction:ltr;unicode-bidi:embed}
   .balance-banner .who{color:var(--text);font-size:14px;margin-top:2px}
+  .balance-banner .accts{max-width:430px;margin:8px auto 0;text-align:right}
+  .balance-banner .acct-row{display:flex;justify-content:space-between;gap:10px;padding:5px 2px;border-top:1px dashed var(--note-border);font-size:14.5px}
+  .balance-banner .acct-row b{color:var(--gold-text);direction:ltr;unicode-bidi:embed}
   .bal-edit-btn{margin-top:10px;background:var(--card);color:var(--gold-text);border:1.5px solid var(--gold);border-radius:10px;padding:8px 20px;font-weight:700;cursor:pointer;min-height:40px;font-size:15px}
   .money{direction:ltr;unicode-bidi:embed;font-weight:700}
   .row{display:flex;gap:10px}
@@ -301,13 +304,19 @@
       <div id="cashDaily"></div>
     </div>
 
-    <!-- Fawry -->
+    <!-- Fawry: 3 machine accounts (2026-12-15) — الحساب الرئيسي (charges
+         customers), كاش إن وتوريدات (company bills), كاش أوت ومشتريات
+         (visa withdrawals land here). إجمالي فوري = sum of the three. -->
     <div id="tab-fawry" class="subscreen">
       <div class="balance-banner" id="fawryBanner"></div>
       <div class="card hidden" id="fawryBalBox">
-        <label>الرصيد الموجود فعليًا في فوري (ج.م)</label>
-        <input id="fawryBalInput" type="number" inputmode="decimal" step="any" placeholder="0">
-        <button class="btn" id="fawryBalSave">حفظ الرصيد</button>
+        <label>الحساب الرئيسي (ج.م)</label>
+        <input id="fawryBalMain" type="text" inputmode="decimal" placeholder="0">
+        <label>كاش إن وتوريدات (ج.م)</label>
+        <input id="fawryBalCashIn" type="text" inputmode="decimal" placeholder="0">
+        <label>كاش أوت ومشتريات (ج.م)</label>
+        <input id="fawryBalCashOut" type="text" inputmode="decimal" placeholder="0">
+        <button class="btn" id="fawryBalSave">حفظ الأرصدة</button>
       </div>
       <div class="card">
         <label>نوع الخدمة</label>
@@ -315,11 +324,35 @@
           <button data-svc="withdraw" class="active">إضافة رصيد</button>
           <button data-svc="deposit">شحن</button>
         </div>
+        <label>الحساب</label>
+        <div class="seg" id="fawryAccount">
+          <button data-acct="main">الرئيسي</button>
+          <button data-acct="cashIn">كاش إن</button>
+          <button data-acct="cashOut" class="active">كاش أوت</button>
+        </div>
         <div class="row">
-          <div><label>المبلغ (ج.م)</label><input id="fawryAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
-          <div><label>التكلفة / الرسوم (ج.م)</label><input id="fawryCost" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></div>
+          <div><label>المبلغ (ج.م)</label><input id="fawryAmount" type="text" inputmode="decimal" placeholder="0"></div>
+          <div><label>التكلفة / الرسوم (ج.م)</label><input id="fawryCost" type="text" inputmode="decimal" placeholder="0"></div>
         </div>
         <button class="btn" id="fawryBtn">شحن / إضافة رصيد</button>
+      </div>
+      <div class="card">
+        <label>تحويل بين حسابات فوري</label>
+        <label>من</label>
+        <div class="seg" id="fawryFrom">
+          <button data-acct="main">الرئيسي</button>
+          <button data-acct="cashIn">كاش إن</button>
+          <button data-acct="cashOut" class="active">كاش أوت</button>
+        </div>
+        <label>إلى</label>
+        <div class="seg" id="fawryTo">
+          <button data-acct="main" class="active">الرئيسي</button>
+          <button data-acct="cashIn">كاش إن</button>
+          <button data-acct="myFawry">ماي فوري</button>
+        </div>
+        <label>المبلغ (ج.م)</label>
+        <input id="fawryTransferAmount" type="text" inputmode="decimal" placeholder="0">
+        <button class="btn" id="fawryTransferBtn">تحويل</button>
       </div>
       <h2>ملخص اليوم — فوري</h2>
       <div id="fawryDaily"></div>
@@ -636,6 +669,52 @@ var NEAR_LIMIT_LEFT = 15000;
 function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
 function todayKey(d){ d = d||new Date(); var m=("0"+(d.getMonth()+1)).slice(-2), day=("0"+d.getDate()).slice(-2); return d.getFullYear()+"-"+m+"-"+day; }
 function fmt(n){ n = Number(n)||0; return (Math.round(n*100)/100).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2}); }
+function r2(n){ return Math.round((Number(n)||0)*100)/100; }
+/* Money input that also accepts Arabic-Indic digits (٥٢٨ / ١٢٬٢٩٩ / ٢٫٥),
+   the same normalisation the sales search already uses. */
+function parseMoney(v){
+  return parseFloat(normDigits(v==null?"":v).replace(/[\u066c,\s]/g,"").replace(/\u066b/g,"."));
+}
+/* فوري machine = 3 accounts (Ahmed, 2026-12-15): main = الحساب الرئيسي
+   (charges customers from it), cashIn = كاش إن وتوريدات (pays company
+   bills), cashOut = كاش أوت ومشتريات (visa withdrawals add balance there).
+   services.fawry.balance is kept in sync as the sum of the three, so every
+   existing reader (تقفيل الحسابات included) keeps seeing the machine total. */
+var FAWRY_ACCOUNTS = [
+  { key:"main", label:"الحساب الرئيسي" },
+  { key:"cashIn", label:"كاش إن وتوريدات" },
+  { key:"cashOut", label:"كاش أوت ومشتريات" }
+];
+function fawryAcctLabel(key){
+  if(key==="myFawry") return "ماي فوري";
+  for(var i=0;i<FAWRY_ACCOUNTS.length;i++) if(FAWRY_ACCOUNTS[i].key===key) return FAWRY_ACCOUNTS[i].label;
+  return FAWRY_ACCOUNTS[0].label;
+}
+function isFawryAcct(key){ return key==="main" || key==="cashIn" || key==="cashOut"; }
+/* Ensure the 3 accounts exist and balance === their sum. First run after the
+   split (no accounts yet): the whole old single balance moves to الحساب
+   الرئيسي and كاش إن / كاش أوت start at 0, so the total — and تقفيل — is
+   unchanged until Ahmed sets the three to the machine figures. Idempotent:
+   once the accounts exist they are never re-migrated or doubled. */
+function ensureFawryAccounts(sv){
+  if(!sv || typeof sv!=="object") return { main:0, cashIn:0, cashOut:0 };
+  var a = sv.accounts;
+  if(!a || typeof a!=="object" || Array.isArray(a) ||
+     (typeof a.main!=="number" && typeof a.cashIn!=="number" && typeof a.cashOut!=="number")){
+    a = { main:r2(sv.balance), cashIn:0, cashOut:0 };
+    sv.accounts = a;
+  } else {
+    FAWRY_ACCOUNTS.forEach(function(ac){
+      if(typeof a[ac.key]!=="number" || !isFinite(a[ac.key])) a[ac.key] = 0;
+    });
+  }
+  sv.balance = r2(a.main + a.cashIn + a.cashOut);
+  return a;
+}
+function fawryTotal(){
+  var a = ensureFawryAccounts(svcState("fawry"));
+  return r2(a.main + a.cashIn + a.cashOut);
+}
 
 function seed(){
   var wallets = [];
@@ -645,11 +724,11 @@ function seed(){
     inventory: SEED_INVENTORY.map(function(it, i){ return { id:"seedi"+(i+1), name:it[0], price:0, cost:it[2], qty:it[1] }; }),
     /* النقدية 53790 = 30000 (yawmia closing) + 20000 from احمد ابو عيشه − 3040 paid to سهير
        + 8830 from أبو وعد − 2000 paid to محمود فاروق, all cash in the drawer (2026-12-11). */
-    sales:[], closings:[], services:{ fawry:{balance:2395,set:true}, opay:{balance:644,set:true}, fawateer:{balance:2003,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0, daftarLastSync:0, daftarDate:"", daftarTotals:null, daftarShop:[], daftarUnlocked:false,
+    sales:[], closings:[], services:{ fawry:{balance:2395,set:true,accounts:{main:2395,cashIn:0,cashOut:0}}, opay:{balance:644,set:true}, fawateer:{balance:2003,set:true} }, accounts:{ capital:519457, cash:53790, myFawry:970 }, fbLastSync:0, daftarLastSync:0, daftarDate:"", daftarTotals:null, daftarShop:[], daftarUnlocked:false,
     instaBaseTs: INSTA_BASE_TS, instaApplied: {},
     customers: SEED_CUSTOMERS.map(function(c, i){ return { id:"seedc"+(i+1), name:c[0], total:c[1], paid:c[2] }; })
       .concat(SEED_CREDITORS.map(function(c, i){ return { id:"seedcr"+(i+1), name:c[0], total:c[1], paid:c[2]||0, creditor:true }; })),
-    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true, settleAbuEishaV1:true, settleSoheirV1:true, settleCashDrawerV1:true, settleAbuWaadV1:true, settleAbuWaadCashDrawerV1:true, payMahmoudV1:true, payMahmoudCashDrawerV1:true, fawateerV1:true, insta4V1:true } };
+    seeds:{ deferredV1:true, deferredV2:true, inventoryV1:true, yawmiaV1:true, instaYawmiaV1:true, creditorsV1:true, myFawryV1:true, settleAbuEishaV1:true, settleSoheirV1:true, settleCashDrawerV1:true, settleAbuWaadV1:true, settleAbuWaadCashDrawerV1:true, payMahmoudV1:true, payMahmoudCashDrawerV1:true, fawateerV1:true, insta4V1:true, fawry3V1:true } };
 }
 function load(){
   try{
@@ -671,7 +750,7 @@ function load(){
       // Repair: local فوري/أوباي profit is amount - cost (was stored as cost,
       // so a 3,106 sale with 3,106 cost showed 3,106 profit instead of 0).
       try{ s.sales.forEach(function(x){
-        if(x && (x.type==="fawry" || x.type==="opay" || x.type==="fawateer") && !(typeof x.id==="string" && x.id.indexOf("fb:")===0)){
+        if(x && (x.type==="fawry" || x.type==="opay" || x.type==="fawateer") && x.service!=="transfer" && !(typeof x.id==="string" && x.id.indexOf("fb:")===0)){
           x.profit = Math.round(((Number(x.amount)||0) - (Number(x.cost)||0))*100)/100;
         }
       }); }catch(e){}
@@ -958,6 +1037,21 @@ function load(){
         s.seeds.myFawryV1 = true;
         try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
       }
+      // Migration (once, 2026-12-15): فوري machine split into its 3 accounts
+      // (الحساب الرئيسي / كاش إن وتوريدات / كاش أوت ومشتريات). The existing
+      // single balance moves entirely to الحساب الرئيسي, the other two start
+      // at 0, so إجمالي فوري — and تقفيل الحسابات — is unchanged on first
+      // open; Ahmed then sets the three to the machine figures himself.
+      // ensureFawryAccounts is idempotent (existing accounts are kept as-is),
+      // and this runs after every older seeding of the single balance above.
+      // Isolated in its own try/catch so a failure can never wipe saved data.
+      try{
+        ensureFawryAccounts(s.services.fawry);
+        if(!s.seeds.fawry3V1){
+          s.seeds.fawry3V1 = true;
+          try{ localStorage.setItem(LS_KEY, JSON.stringify(s)); }catch(e){}
+        }
+      }catch(e){}
       // The day boundary is midnight (the plain calendar date), the same rule
       // the yawmia app now uses: a sale recorded at 01:52 belongs to that same
       // calendar day, not the previous one. Recompute the date of every saved
@@ -1141,6 +1235,11 @@ try{ if(dedupeImportedSales()) save(state); }catch(e){}
 try{ if(applyImportedInsta()) save(state); }catch(e){}
 var editingItemId = null;
 var cashSvc = "withdraw", instaSvc = "withdraw", fawrySvc = "withdraw", opaySvc = "withdraw", fawateerSvc = "withdraw", newKindVal = "wallet";
+/* فوري account chooser: إضافة رصيد defaults to كاش أوت (visa money lands
+   there), شحن defaults to الحساب الرئيسي; a manual pick is respected when
+   the service switches, until the operation is recorded. */
+var fawryAcct = "cashOut", fawryAcctManual = false;
+var fawryFrom = "cashOut", fawryTo = "main";
 var walletSort = "desc";
 var walletQuery = "";
 var deferredQuery = "";
@@ -1212,7 +1311,20 @@ function segWire(id, cb){
 }
 segWire("cashService", function(b){ cashSvc = b.getAttribute("data-svc"); });
 segWire("instaService", function(b){ instaSvc = b.getAttribute("data-svc"); });
-segWire("fawryService", function(b){ fawrySvc = b.getAttribute("data-svc"); });
+function setSegActive(id, attr, val){
+  var btns = $(id).querySelectorAll("button");
+  for(var i=0;i<btns.length;i++) btns[i].classList.toggle("active", btns[i].getAttribute(attr)===val);
+}
+segWire("fawryService", function(b){
+  fawrySvc = b.getAttribute("data-svc");
+  if(!fawryAcctManual){
+    fawryAcct = (fawrySvc==="deposit") ? "main" : "cashOut";
+    setSegActive("fawryAccount", "data-acct", fawryAcct);
+  }
+});
+segWire("fawryAccount", function(b){ fawryAcct = b.getAttribute("data-acct"); fawryAcctManual = true; });
+segWire("fawryFrom", function(b){ fawryFrom = b.getAttribute("data-acct"); });
+segWire("fawryTo", function(b){ fawryTo = b.getAttribute("data-acct"); });
 segWire("opayService", function(b){ opaySvc = b.getAttribute("data-svc"); });
 segWire("fawateerService", function(b){ fawateerSvc = b.getAttribute("data-svc"); });
 segWire("newKind", function(b){ newKindVal = b.getAttribute("data-kind"); if(newKindVal==="instapay") $("newProvider").value = "InstaPay"; });
@@ -1410,11 +1522,23 @@ $("instaBtn").addEventListener("click", function(){ doTransfer("instapay", insta
 function svcState(kind){
   if(!state.services) state.services = {};
   if(!state.services[kind]) state.services[kind] = {balance:0, set:false};
+  if(kind==="fawry") ensureFawryAccounts(state.services[kind]);
   return state.services[kind];
 }
 function svcLabel(kind){ return kind==="fawry" ? "فوري" : (kind==="fawateer" ? "فواتير" : "أوباي"); }
 function renderSvcBanner(kind){
   var sv = svcState(kind);
+  if(kind==="fawry"){
+    var a = ensureFawryAccounts(sv);
+    $("fawryBanner").innerHTML = '<div class="lbl">إجمالي فوري</div>' +
+      '<div class="num">'+fmt(fawryTotal())+' ج.م</div>' +
+      '<div class="accts">' + FAWRY_ACCOUNTS.map(function(ac){
+        return '<div class="acct-row"><span>'+ac.label+'</span><b>'+fmt(a[ac.key])+' ج.م</b></div>';
+      }).join("") + '</div>' +
+      (sv.set ? '' : '<div class="who">الأرصدة لسه مش متظبطة — دوس «تعديل الأرصدة» وحط أرصدة المكنة</div>') +
+      '<button class="bal-edit-btn" data-svcbal="fawry">تعديل الأرصدة</button>';
+    return;
+  }
   $(kind+"Banner").innerHTML = '<div class="lbl">الرصيد الحالي — '+svcLabel(kind)+'</div>' +
     '<div class="num">'+fmt(sv.balance)+' ج.م</div>' +
     (sv.set ? '' : '<div class="who">الرصيد لسه مش متظبط — دوس «تعديل الرصيد» وحط الرصيد الموجود فعليًا</div>') +
@@ -1425,9 +1549,33 @@ function svcBalClick(e){
   var kind = b.getAttribute("data-svcbal");
   var box = $(kind+"BalBox");
   box.classList.toggle("hidden");
-  if(!box.classList.contains("hidden")) $(kind+"BalInput").value = svcState(kind).balance;
+  if(box.classList.contains("hidden")) return;
+  if(kind==="fawry"){
+    var a = ensureFawryAccounts(svcState("fawry"));
+    $("fawryBalMain").value = a.main;
+    $("fawryBalCashIn").value = a.cashIn;
+    $("fawryBalCashOut").value = a.cashOut;
+  } else {
+    $(kind+"BalInput").value = svcState(kind).balance;
+  }
 }
 function saveSvcBal(kind){
+  if(kind==="fawry"){
+    var main = parseMoney($("fawryBalMain").value);
+    var cashIn = parseMoney($("fawryBalCashIn").value);
+    var cashOut = parseMoney($("fawryBalCashOut").value);
+    if(!isFinite(main) || !isFinite(cashIn) || !isFinite(cashOut) || main<0 || cashIn<0 || cashOut<0){
+      toast("دخّل أرصدة الحسابات التلاتة صح", true); return;
+    }
+    var svf = svcState("fawry");
+    svf.accounts = { main:r2(main), cashIn:r2(cashIn), cashOut:r2(cashOut) };
+    ensureFawryAccounts(svf); svf.set = true;
+    save(state);
+    $("fawryBalBox").classList.add("hidden");
+    toast("تم تحديث أرصدة فوري — إجمالي فوري: " + fmt(fawryTotal()) + " ج.م");
+    renderAll();
+    return;
+  }
   var v = parseFloat($(kind+"BalInput").value);
   if(isNaN(v)){ toast("دخّل رصيد صح", true); return; }
   var sv = svcState(kind); sv.balance = v; sv.set = true;
@@ -1444,9 +1592,29 @@ $("opayBalSave").addEventListener("click", function(){ saveSvcBal("opay"); });
 $("fawateerBalSave").addEventListener("click", function(){ saveSvcBal("fawateer"); });
 function doService(kind, svc){
   var label = svcLabel(kind);
-  var amount = parseFloat($(kind+"Amount").value), cost = parseFloat($(kind+"Cost").value) || 0;
+  var amount = (kind==="fawry") ? parseMoney($(kind+"Amount").value) : parseFloat($(kind+"Amount").value);
+  var cost = ((kind==="fawry") ? parseMoney($(kind+"Cost").value) : parseFloat($(kind+"Cost").value)) || 0;
   if(!(amount>0)){ toast("دخّل المبلغ", true); return; }
   var sv = svcState(kind);
+  if(kind==="fawry"){
+    var acct = isFawryAcct(fawryAcct) ? fawryAcct : ((svc==="deposit") ? "main" : "cashOut");
+    var a = ensureFawryAccounts(sv);
+    if(svc==="deposit" && amount > a[acct] + 0.001){
+      toast("رصيد " + fawryAcctLabel(acct) + " مش كفاية — الموجود " + fmt(a[acct]) + " ج.م", true);
+      return;
+    }
+    a[acct] = r2(a[acct] + ((svc==="deposit") ? -amount : amount));
+    ensureFawryAccounts(sv); sv.set = true;
+    state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:kind,
+      service:svc, amount:amount, cost:cost, profit:Math.round((amount-cost)*100)/100, fawryAccount:acct });
+    save(state);
+    $(kind+"Amount").value = ""; $(kind+"Cost").value = "";
+    fawryAcctManual = false;
+    toast("تم تسجيل " + (svc==="deposit" ? "شحن " : "إضافة رصيد ") + label + " (" + fawryAcctLabel(acct) + ") — " +
+      fmt(amount) + " ج.م — رصيد الحساب: " + fmt(a[acct]) + " ج.م — إجمالي فوري: " + fmt(fawryTotal()) + " ج.م");
+    renderAll();
+    return;
+  }
   if(svc === "deposit") sv.balance -= amount; else sv.balance += amount;
   sv.set = true;
   state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:kind,
@@ -1456,20 +1624,55 @@ function doService(kind, svc){
   toast("تم تسجيل " + (svc==="deposit" ? "شحن " : "إضافة رصيد ") + label + " — " + fmt(amount) + " ج.م — الرصيد الجديد: " + fmt(sv.balance) + " ج.م");
   renderAll();
 }
+/* تحويل بين حسابات فوري: من أي حساب من التلاتة، إلى الرئيسي / كاش إن /
+   ماي فوري بس (الكاش أوت مش بيتحول له). من غير ربح، وبيتسجل في عمليات
+   اليوم، وحذفه بيرجع الفلوس زي ما كانت. التحويل لماي فوري بيزوّد رصيد
+   ماي فوري المحلي اللي بيتحسب في تقفيل الحسابات. */
+function doFawryTransfer(){
+  var amount = parseMoney($("fawryTransferAmount").value);
+  if(!(amount>0)){ toast("دخّل مبلغ التحويل", true); return; }
+  var from = isFawryAcct(fawryFrom) ? fawryFrom : "cashOut";
+  var to = (fawryTo==="main" || fawryTo==="cashIn" || fawryTo==="myFawry") ? fawryTo : "main";
+  if(from===to){ toast("اختار حسابين مختلفين للتحويل", true); return; }
+  var sv = svcState("fawry");
+  var a = ensureFawryAccounts(sv);
+  if(amount > a[from] + 0.001){
+    toast("رصيد " + fawryAcctLabel(from) + " مش كفاية — الموجود " + fmt(a[from]) + " ج.م", true);
+    return;
+  }
+  a[from] = r2(a[from] - amount);
+  if(to==="myFawry"){
+    var acc = accountsState();
+    acc.myFawry = r2((Number(acc.myFawry)||0) + amount);
+  } else {
+    a[to] = r2(a[to] + amount);
+  }
+  ensureFawryAccounts(sv); sv.set = true;
+  state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:"fawry",
+    service:"transfer", amount:amount, cost:0, profit:0, fawryFrom:from, fawryTo:to });
+  save(state);
+  $("fawryTransferAmount").value = "";
+  toast("تم تحويل " + fmt(amount) + " ج.م من " + fawryAcctLabel(from) + " إلى " + fawryAcctLabel(to) +
+    " — إجمالي فوري: " + fmt(fawryTotal()) + " ج.م");
+  renderAll();
+}
+$("fawryTransferBtn").addEventListener("click", doFawryTransfer);
 $("fawryBtn").addEventListener("click", function(){ doService("fawry", fawrySvc); });
 $("opayBtn").addEventListener("click", function(){ doService("opay", opaySvc); });
 $("fawateerBtn").addEventListener("click", function(){ doService("fawateer", fawateerSvc); });
 function renderServiceDaily(containerId, type, label){
   var t = todayKey();
-  var inn=0, out=0, cnt=0, prof=0;
+  var inn=0, out=0, cnt=0, prof=0, trf=0;
   state.sales.forEach(function(s){
     if(s.type===type && s.date===t){
       cnt++; prof += Number(s.profit)||0;
-      if(s.service==="withdraw") inn += Number(s.amount)||0; else out += Number(s.amount)||0;
+      if(s.service==="transfer") trf += Number(s.amount)||0;
+      else if(s.service==="withdraw") inn += Number(s.amount)||0; else out += Number(s.amount)||0;
     }
   });
   $(containerId).innerHTML = '<div class="card"><div class="item-row"><div class="grow"><div class="name">'+label+'</div>' +
-    '<div class="meta">إضافة رصيد النهاردة: '+fmt(inn)+' ج.م • شحن النهاردة: '+fmt(out)+' ج.م • عمليات النهاردة: '+cnt+'</div></div>' +
+    '<div class="meta">إضافة رصيد النهاردة: '+fmt(inn)+' ج.م • شحن النهاردة: '+fmt(out)+' ج.م' +
+    (trf ? ' • تحويلات النهاردة: '+fmt(trf)+' ج.م' : '') + ' • عمليات النهاردة: '+cnt+'</div></div>' +
     '<div style="text-align:left"><div class="meta">ربح اليوم</div><div class="money" style="color:var(--gold-text);font-size:17px">'+fmt(prof)+' ج.م</div></div></div></div>';
 }
 function renderFawry(){ renderSvcBanner("fawry"); renderServiceDaily("fawryDaily", "fawry", "فوري"); }
@@ -1738,9 +1941,14 @@ function saleRowHTML(s){
     head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"سحب":"إيداع")+'</span> ' + esc(sLabel);
     lines = 'رقم المحفظة: <b class="money">'+esc(s.number||"")+'</b> ('+esc(sw ? instaLabel(sw) : providerName(s.provider))+')<br>' +
       'المبلغ المحوّل: <b>'+fmt(s.amount)+' ج.م</b> • المدفوع / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+  } else if(s.type==="fawry" && s.service==="transfer"){
+    head = '<span class="badge cred">تحويل</span> ' + esc(typeLabel(s));
+    lines = 'من <b>'+esc(fawryAcctLabel(s.fawryFrom))+'</b> إلى <b>'+esc(fawryAcctLabel(s.fawryTo))+'</b><br>' +
+      'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • من غير ربح';
   } else if(s.type==="fawry" || s.type==="opay" || s.type==="fawateer"){
     head = '<span class="badge '+(s.service==="withdraw"?"in":"out")+'">'+(s.service==="withdraw"?"إضافة رصيد":"شحن")+'</span> ' + esc(typeLabel(s));
-    lines = 'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • التكلفة / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
+    lines = 'المبلغ: <b>'+fmt(s.amount)+' ج.م</b> • التكلفة / الرسوم: <b>'+fmt(s.cost)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>' +
+      (s.type==="fawry" ? '<br>الحساب: <b>'+esc(fawryAcctLabel(isFawryAcct(s.fawryAccount) ? s.fawryAccount : "main"))+'</b>' : '');
   } else if(s.type==="accessory"){
     head = esc(typeLabel(s));
     lines = 'الكمية: <b>'+esc(s.qty==null?"":s.qty)+'</b> • سعر القطعة: <b>'+fmt(s.price)+' ج.م</b><br>الإجمالي: <b>'+fmt(s.total)+' ج.م</b> • الربح: <b>'+fmt(s.profit)+' ج.م</b>';
@@ -1801,6 +2009,7 @@ function renderSales(){
   var totSales=0, totProfit=0;
   day.forEach(function(s){
     totProfit += Number(s.profit)||0;
+    if(s.service==="transfer") return;
     if(s.type==="accessory") totSales += Number(s.total)||0;
     else if(s.type==="balance") totSales += Number(s.price)||0;
     else totSales += Number(s.amount)||0;
@@ -1871,7 +2080,25 @@ $("salesList").addEventListener("click", function(e){
     var w = findWallet(s.walletId);
     if(w){ if(s.service==="deposit") w.balance += Number(s.amount)||0; else w.balance -= Number(s.amount)||0; }
   }
-  if(s.type==="fawry" || s.type==="opay" || s.type==="fawateer"){
+  if(s.type==="fawry" && s.service==="transfer"){
+    var svt = svcState("fawry");
+    var at = ensureFawryAccounts(svt);
+    var amtT = Number(s.amount)||0;
+    if(isFawryAcct(s.fawryFrom)) at[s.fawryFrom] = r2(at[s.fawryFrom] + amtT);
+    if(s.fawryTo==="myFawry"){
+      var accT = accountsState();
+      accT.myFawry = r2((Number(accT.myFawry)||0) - amtT);
+    } else if(isFawryAcct(s.fawryTo)){
+      at[s.fawryTo] = r2(at[s.fawryTo] - amtT);
+    }
+    ensureFawryAccounts(svt);
+  } else if(s.type==="fawry"){
+    var svf2 = svcState("fawry");
+    var af = ensureFawryAccounts(svf2);
+    var acctDel = isFawryAcct(s.fawryAccount) ? s.fawryAccount : "main";
+    af[acctDel] = r2(af[acctDel] + ((s.service==="deposit") ? (Number(s.amount)||0) : -(Number(s.amount)||0)));
+    ensureFawryAccounts(svf2);
+  } else if(s.type==="opay" || s.type==="fawateer"){
     var sv = svcState(s.type);
     if(s.service==="deposit") sv.balance += Number(s.amount)||0; else sv.balance -= Number(s.amount)||0;
   }
@@ -1890,6 +2117,7 @@ function daySummary(d){
     if(s.date!==d) return;
     count++;
     profit += Number(s.profit)||0;
+    if(s.service==="transfer") return;
     if(s.type==="accessory") total += Number(s.total)||0;
     else if(s.type==="balance") total += Number(s.price)||0;
     else total += Number(s.amount)||0;
@@ -2386,7 +2614,7 @@ function renderAccounts(){
     if(w.kind==="wallet") wTot += Number(w.balance)||0;
     else if(w.kind==="instapay") iTot += Number(w.balance)||0;
   });
-  var fwBal = svcState("fawry").balance, opBal = svcState("opay").balance, ftBal = svcState("fawateer").balance;
+  var fwBal = fawryTotal(), opBal = svcState("opay").balance, ftBal = svcState("fawateer").balance;
   // Profits count only from 1 December 2026 onward — the same start date as the
   // current fixed capital (519,457), matching the yawmia app. Profit from sales
   // imported from before that date is already inside the capital figure.
@@ -2399,7 +2627,7 @@ function renderAccounts(){
     if(typeof s.date!=="string" || s.date < profitStart) return;
     var pr = Number(s.profit)||0;
     if(s.fb || (typeof s.id==="string" && s.id.indexOf("fb:")===0)){ profit += pr; profitOld += pr; }
-    else if(s.type==="fawry" || s.type==="opay" || s.type==="fawateer") profitLocalSvc += pr;
+    else if((s.type==="fawry" || s.type==="opay" || s.type==="fawateer") && s.service!=="transfer") profitLocalSvc += pr;
     else { profit += pr; profitLocalOther += pr; }
   });
   var defTot = deferredTotal();
