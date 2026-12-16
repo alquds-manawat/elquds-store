@@ -1599,14 +1599,15 @@ function doService(kind, svc){
   if(kind==="fawry"){
     var acct = isFawryAcct(fawryAcct) ? fawryAcct : ((svc==="deposit") ? "main" : "cashOut");
     var a = ensureFawryAccounts(sv);
-    if(svc==="deposit" && amount > a[acct] + 0.001){
+    var fawryDelta = (svc==="deposit") ? -((cost>0) ? cost : amount) : amount;
+    if(svc==="deposit" && -fawryDelta > a[acct] + 0.001){
       toast("رصيد " + fawryAcctLabel(acct) + " مش كفاية — الموجود " + fmt(a[acct]) + " ج.م", true);
       return;
     }
-    a[acct] = r2(a[acct] + ((svc==="deposit") ? -amount : amount));
+    a[acct] = r2(a[acct] + fawryDelta);
     ensureFawryAccounts(sv); sv.set = true;
     state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:kind,
-      service:svc, amount:amount, cost:cost, profit:Math.round((amount-cost)*100)/100, fawryAccount:acct });
+      service:svc, amount:amount, cost:cost, profit:Math.round((amount-cost)*100)/100, fawryAccount:acct, balanceDelta:fawryDelta });
     save(state);
     $(kind+"Amount").value = ""; $(kind+"Cost").value = "";
     fawryAcctManual = false;
@@ -1615,10 +1616,11 @@ function doService(kind, svc){
     renderAll();
     return;
   }
-  if(svc === "deposit") sv.balance -= amount; else sv.balance += amount;
+  var svcDelta = (svc === "deposit") ? -((cost>0) ? cost : amount) : amount;
+  sv.balance = r2(sv.balance + svcDelta);
   sv.set = true;
   state.sales.push({ id:uid(), date:todayKey(), ts:Date.now(), type:kind,
-    service:svc, amount:amount, cost:cost, profit:Math.round((amount-cost)*100)/100 });
+    service:svc, amount:amount, cost:cost, profit:Math.round((amount-cost)*100)/100, balanceDelta:svcDelta });
   save(state);
   $(kind+"Amount").value = ""; $(kind+"Cost").value = "";
   toast("تم تسجيل " + (svc==="deposit" ? "شحن " : "إضافة رصيد ") + label + " — " + fmt(amount) + " ج.م — الرصيد الجديد: " + fmt(sv.balance) + " ج.م");
@@ -2096,11 +2098,12 @@ $("salesList").addEventListener("click", function(e){
     var svf2 = svcState("fawry");
     var af = ensureFawryAccounts(svf2);
     var acctDel = isFawryAcct(s.fawryAccount) ? s.fawryAccount : "main";
-    af[acctDel] = r2(af[acctDel] + ((s.service==="deposit") ? (Number(s.amount)||0) : -(Number(s.amount)||0)));
+    af[acctDel] = r2(af[acctDel] + ((typeof s.balanceDelta==="number" && isFinite(s.balanceDelta)) ? -s.balanceDelta : ((s.service==="deposit") ? (Number(s.amount)||0) : -(Number(s.amount)||0))));
     ensureFawryAccounts(svf2);
   } else if(s.type==="opay" || s.type==="fawateer"){
     var sv = svcState(s.type);
-    if(s.service==="deposit") sv.balance += Number(s.amount)||0; else sv.balance -= Number(s.amount)||0;
+    if(typeof s.balanceDelta==="number" && isFinite(s.balanceDelta)) sv.balance = r2(sv.balance - s.balanceDelta);
+    else if(s.service==="deposit") sv.balance += Number(s.amount)||0; else sv.balance -= Number(s.amount)||0;
   }
   if(s.type==="accessory" && s.itemId){
     var it = state.inventory.filter(function(i){return i.id===s.itemId;})[0];
