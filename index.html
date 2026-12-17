@@ -2768,15 +2768,22 @@ function fbFetch(url, opts){
   return fetch(url, opts).then(function(r){ if(!r.ok) throw new Error("fb "+r.status); return r.json(); });
 }
 function fbListAll(coll){
-  var docs = [];
-  function page(tok){
+  var docs = [], MAX_PAGES = 40;
+  function page(tok, pageNo){
     var u = FB_BASE + "/" + coll + "?pageSize=300&key=" + FB_KEY + (tok ? "&pageToken=" + encodeURIComponent(tok) : "");
     return fbFetch(u, {cache:"no-store"}).then(function(j){
       (j.documents||[]).forEach(function(d){ docs.push(d); });
-      return j.nextPageToken ? page(j.nextPageToken) : docs;
+      if(!j.nextPageToken) return docs;
+      if(pageNo >= MAX_PAGES){
+        /* وصلنا للحد ولسه في صفحات: نعلّم القراءة إنها ممكن تكون
+           مقطوعة عشان المطابقة ما تمسحش أصناف ما وصلتش. */
+        docs.truncated = true;
+        return docs;
+      }
+      return page(j.nextPageToken, pageNo+1);
     });
   }
-  return page(null);
+  return page(null, 1);
 }
 function fbQuerySince(coll, field, sinceStr){
   /* ترقيم بالكورسر: القراءة بترجع كل العمليات من التاريخ ده لحد ما تخلص،
@@ -2873,17 +2880,49 @@ function fbApplyWallets(docs){
   state.wallets = state.wallets.filter(function(x){ return !(x.kind==="wallet" && FB_GONE.indexOf(x.number)>=0); });
 }
 function fbApplyItems(docs){
+  /* مطابقة كاملة للمخزن في التحديث اليدوي: المخزن هنا يبقى نسخة من
+     storeItems في التطبيق القديم بالظبط. قبل كده التحديث كان بيضيف
+     ويعدّل بس وعمره ما بيحذف، فأصناف البذرة المحلية اللي اسمها اتغيرت
+     كتابته في التطبيق القديم فضلت موجودة جنب النسخة الصح واتحسبت
+     مرتين في إجمالي المخزن.
+     حماية: لو القراءة فاضية أو ممكن تكون مقطوعة، ما نمسحش حاجة —
+     الصنف اللي مش ظاهر ممكن يكون موجود بس ما وصلش في القراءة. */
+  if(!docs || !docs.length) return;
+  var localByName = {};
+  (state.inventory||[]).forEach(function(x){
+    if(!x || typeof x!=="object" || !x.name) return;
+    var prev = localByName[x.name];
+    /* لو الاسم مكرر محلياً، نحتفظ بالنسخة اللي فيها سعر بيع */
+    if(!prev || (!(Number(prev.price)>0) && Number(x.price)>0)) localByName[x.name] = x;
+  });
+  var fresh = [], seen = {};
   docs.forEach(function(d){
     var f = d.fields||{};
     var name = String(fbVal(f.itemName)||"").trim();
-    if(!name) name = decodeURIComponent((d.name||"").split("/").pop()||"").trim();
-    if(!name) return;
+    if(!name){
+      try{ name = decodeURIComponent((d.name||"").split("/").pop()||"").trim(); }catch(e){ name = ""; }
+    }
+    if(!name || seen[name]) return;
+    seen[name] = 1;
     var qty = Number(fbVal(f.quantity))||0, cost = Number(fbVal(f.itemCost))||0;
-    var it = null;
-    state.inventory.forEach(function(x){ if(x.name===name) it = x; });
-    if(it){ it.qty = qty; it.cost = cost; }
-    else state.inventory.push({ id:uid(), name:name, price:0, cost:cost, qty:qty });
+    var local = localByName[name] || null;
+    /* سعر البيع: من التطبيق القديم لو متسجل، وإلا السعر المحلي يفضل
+       زي ما هو وما يتصفرش بالمطابقة. */
+    var salePrice = Number(fbVal(f.itemSalePrice))||0;
+    if(!(salePrice>0) && local) salePrice = Number(local.price)||0;
+    fresh.push({ id: local && local.id ? local.id : uid(), name:name, price:salePrice, cost:cost, qty:qty });
   });
+  if(!fresh.length) return;
+  if(docs.truncated){
+    /* قراءة ممكن تكون مقطوعة: نحدّث ونضيف بس، من غير حذف أي صنف محلي */
+    fresh.forEach(function(nw){
+      var it = localByName[nw.name] || null;
+      if(it){ it.qty = nw.qty; it.cost = nw.cost; if(nw.price>0) it.price = nw.price; }
+      else state.inventory.push(nw);
+    });
+    return;
+  }
+  state.inventory = fresh;
 }
 function fbApplySales(balDocs, svcDocs, fullSinceDate){
   var have = {};
