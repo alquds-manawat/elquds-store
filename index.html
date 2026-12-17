@@ -128,6 +128,20 @@
   #scr-deferred.locked > *:not(#daftarLockCard){display:none !important}
   .grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .grid4 .stat .v{font-size:17px}
+  /* رأس الأواجل: 3 مربعات (2026-12-16) — مراية شكل التطبيق المعدل */
+  .awaajel-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+  .awaajel-box{background:var(--card2);border:1.5px solid var(--line);border-radius:14px;padding:14px 10px;text-align:center;min-width:0}
+  .awaajel-box .awaajel-title{font-size:14px;font-weight:800;color:var(--muted);line-height:1.5}
+  .awaajel-box .awaajel-num{font-weight:800;line-height:1.25;margin-top:4px;direction:ltr;unicode-bidi:embed;font-size:clamp(19px,6.2vw,27px);overflow-wrap:anywhere}
+  .awaajel-box .awaajel-unit{font-size:12.5px;font-weight:700;color:var(--muted);margin-top:2px}
+  .awaajel-box.awaajel-total{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--card))}
+  .awaajel-box.awaajel-total .awaajel-num{color:var(--red)}
+  .awaajel-box.awaajel-shop{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,var(--card))}
+  .awaajel-box.awaajel-shop .awaajel-num{color:var(--gold-text)}
+  .awaajel-box.awaajel-net{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 10%,var(--card));margin-bottom:12px;padding:16px 12px}
+  .awaajel-box.awaajel-net .awaajel-title{font-size:15px}
+  .awaajel-box.awaajel-net .awaajel-num{color:var(--blue);font-size:clamp(26px,8.5vw,38px)}
+  .awaajel-local-note{color:var(--muted);text-align:center;font-size:12.5px;line-height:1.8;margin:-4px 0 12px}
   .dtl{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
   .dtl summary{font-size:13px;color:var(--gold-text);cursor:pointer;padding:4px 0}
   .dtl-row{border-top:1px solid var(--line);padding:6px 0;font-size:13px;line-height:1.7}
@@ -2283,15 +2297,12 @@ function renderDeferred(){
       '<div class="amt" style="margin-top:6px">مجموع اللي للمحل عليهم: <b>'+fmt(shopSum)+' ج.م</b> — مش داخل في الباقي على الناس.</div></div>';
   }
   $("deferredTotals").innerHTML =
-    '<div class="card"><h3>أرقام الدفتر'+(state.daftarDate?' — '+esc(state.daftarDate):'')+'</h3>' +
-    '<div class="grid4">' +
-    '<div class="stat"><div class="v">'+fmt(big.total)+'</div><div class="k">إجمالي الأجل</div></div>' +
-    '<div class="stat"><div class="v">'+(big.paid==null?"—":fmt(big.paid))+'</div><div class="k">المدفوع</div></div>' +
-    '<div class="stat"><div class="v">'+fmt(big.remaining)+'</div><div class="k">الباقي على الناس</div></div>' +
-    '<div class="stat"><div class="v">'+fmt(big.names)+'</div><div class="k">عدد الأسماء</div></div>' +
+    '<div class="awaajel-row">' +
+    '<div class="awaajel-box awaajel-total"><div class="awaajel-title">إجمالي الأواجل</div><div class="awaajel-num">'+fmt(onPeople)+'</div><div class="awaajel-unit">ج.م</div></div>' +
+    '<div class="awaajel-box awaajel-shop"><div class="awaajel-title">الناس اللي ليهم عند المحل</div><div class="awaajel-num">'+fmt(byShop)+'</div><div class="awaajel-unit">ج.م</div></div>' +
     '</div>' +
-    (dt ? '' : '<div class="empty" style="margin-top:8px">الأرقام دي محسوبة من الأسماء المحفوظة على التليفون. اضغط «تحديث الأواجل من الدفتر» عشان تيجي من الدفتر نفسه.</div>') +
-    '<div class="stat" style="margin-top:8px"><div class="v">'+fmt(net)+' ج.م</div><div class="k">صافي الأواجل: اللي على الناس '+fmt(onPeople)+' − اللي عليه للناس '+fmt(byShop)+'</div></div></div>' +
+    '<div class="awaajel-box awaajel-net"><div class="awaajel-title">صافي الأواجل</div><div class="awaajel-num">'+fmt(net)+'</div><div class="awaajel-unit">ج.م</div></div>' +
+    (dt ? '' : '<div class="awaajel-local-note">الأرقام دي محسوبة من التليفون — اضغط «تحديث الأواجل من الدفتر» عشان تيجي من الدفتر نفسه.</div>') +
     shopCard;
   if(!allDebtors.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أواجل مسجلة.<br>ضيف زبون عليه فلوس من فوق.</div>'; }
   else if(!list.length){ $("deferredList").innerHTML = '<div class="empty">لا توجد أسماء مطابقة للبحث</div>'; }
